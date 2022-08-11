@@ -25,11 +25,13 @@ L(7) = Link([ 0         L6      0       0           0], 'standard');
 %Una vez introducida L(1) con la base//ahora funciona. La representación
 %gráfica del robot coincide con lo que tenemos: como conclusión, importante
 %tener en cuenta la base cuando queremos coordenadas absolutas (era fácil
-%de intuir, pero bueno).
+%de intuir).
 
 proyecto = SerialLink(L, 'name', 'Manipulador proyecto','manufacturer','Dpto. Sistemas y Automática - ETSI - US');
 
-qz = [0 0 0 0 0 0]; % zero angles
-qr = [0 pi/2 0 pi/2 pi 0 0]; % postura dibujo
+qz = [0 0 0 0 0 0 0]; % zero angles
+qr = [pi/2 pi/2 0 pi/2 pi 0 0]; % postura dibujo
+%Extraño ahora es que deba introducir en qr los "offset" en las
+%articulaciones para que el robot tenga la posición correcta
 
-proyecto.plot(qr,'jointdiam',1,'jaxes');
+proyecto.plot(qr,'jointdiam',1,'jaxes','joints');

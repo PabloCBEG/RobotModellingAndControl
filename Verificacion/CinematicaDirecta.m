@@ -13,17 +13,25 @@ function [xyz,angEuler] = CinematicaDirecta(in)
 
   % ------ SOLO DEBE ALTERAR LAS EXPRESIONES ENTRE ESTAS LÍNEAS ----------
   % SUSTITUYA los valores L0, L1, etc por sus valores numéricos  
-  L0 = 1; % Valor de ejemplo. Sustitúyalo por el que corresponda
-  
+    L0 = 1;
+    L1 = 0.5;
+    L2 = 1;
+    L3A = 1;
+    L3B = 0.5;
+    L3 = sqrt(L3A^2 + L3B^2);
+    L4 = 1.5;
+    L5 = 1.5;
+    L6 = 0.5;
   
   % Posición del extremo de la articulación 3
-  x = L0*sin(q1); % Ecuación de ejemplo. Cámbiela por su solución
-  y = L0*sin(q1); % Ecuación de ejemplo. Cámbiela por su solución
-  z = L0*sin(q1); % Ecuación de ejemplo. Cámbiela por su solución
+  x = L1*cos(q1) + L3B*cos(q1) + sin(q1)*sin(q2)*(L3A + q3) - L2*cos(q2)*sin(q1);
+  y = L1*sin(q1) + L3B*sin(q1) - cos(q1)*sin(q2)*(L3A + q3) + L2*cos(q1)*cos(q2);
+  z = cos(q2)*(L3A + q3) + L2*sin(q2);
+  
   % Orientación (Ángulos de Euler) del marco de referencia 3
-  phi   = q1+sin(q2+pi/2); % Ecuación de ejemplo. Cámbiela por su solución
-  theta = q1+sin(q2+pi/2); % Ecuación de ejemplo. Cámbiela por su solución
-  psi   = q1+sin(q2+pi/2); % Ecuación de ejemplo. Cámbiela por su solución
+  phi   = q1;
+  theta = pi - q2;
+  psi   = 0;
   % ----------------------------------------------------------------------  
   % Variables de salida. No las modifique.
   xyz=[x;y;z];
