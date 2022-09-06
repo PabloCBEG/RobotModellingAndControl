@@ -88,5 +88,8 @@ q3(4) = (-x - L2*sin(q2(4)))/cos(q2(4)) - L3A;
 % ----------------------------------------------------------------------  
 % Variables de salida. No las modifique.
 % q=[q1;q2;q3];
-q=[q1(3);q2(3);q3(3)];
+q=[q1(3);q2(3);q3(3)];% Tomamos la tercera columna porque en las pruebas
+%                       realizadas ha proporcionado la solución correcta
+%                       (para la mayoría de valores; los restantes, se
+%                       resuelven correctamente en la columna 4 según parece)
 end
