@@ -38,6 +38,8 @@ function [xyz,angEuler] = CinematicaDirecta(in)
   % Variables de salida. No las modifique.
   xyz=[x;y;z];
   angEuler = [phi;theta;psi]; % Ángulos de Euler según convenio ZXZ
+  
+%   subs(...,[],[]);
 end
 
 
