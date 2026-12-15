@@ -64,6 +64,24 @@ Conventions (frames, units, sign of torques, Euler convention) are in
 [docs/MODEL.md](docs/MODEL.md). Gravity acts along `−z_B`; joint efforts are on
 the load side of the gearboxes.
 
+## 3D simulator (`rmcsim`) · Simulador 3D
+
+An interactive, educational **digital twin** of the 3-DOF arm: 3D view with a real kinematic hierarchy,
+joint sliders and limits, forward/inverse kinematics with all IK solutions and status classification,
+Jacobian/singularity tools, workspace visualisation, joint and Cartesian trajectories, a Python editor with
+step-by-step debugging, three learning modes and ten graded challenges. All robotics maths is delegated to
+`rmc`; the browser only draws. Joint limits and speeds are **provisional** because the repository has none.
+
+```bash
+python -m pip install -e .
+rmc-sim            # http://127.0.0.1:8765/  (local only: it executes student code)
+```
+
+![Simulator, engineering mode](docs/figures/sim_ingenieria.png)
+
+Docs: [docs/SIMULADOR.md](docs/SIMULADOR.md) (architecture, audit, implemented/partial/pending),
+[docs/GUIA_PROFESOR.md](docs/GUIA_PROFESOR.md) (teacher guide).
+
 ## Verify
 
 ```bash

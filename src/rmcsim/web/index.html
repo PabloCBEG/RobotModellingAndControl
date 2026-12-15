@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador 3D · brazo RRP (rmc)</title>
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+</head>
+<body data-mode="basic">
+<header id="topbar">
+  <h1>Brazo RRP <small>gemelo digital · rmc</small></h1>
+  <div class="seg" id="mode-switch" role="tablist" aria-label="Modo de aprendizaje">
+    <button data-mode="basic" class="on">Básico</button>
+    <button data-mode="programming">Programación</button>
+    <button data-mode="engineering">Ingeniería</button>
+  </div>
+  <div class="tools">
+    <div class="seg" id="cam-switch"><button data-cam="persp" class="on" title="Cámara en perspectiva">Persp.</button><button data-cam="ortho" title="Vista ortográfica">Orto.</button></div>
+    <div class="seg" id="view-switch"><button data-view="iso">Iso</button><button data-view="front">Frontal</button><button data-view="side">Lateral</button><button data-view="top">Planta</button></div>
+    <button id="btn-reset-view" title="Restablecer la cámara">⟲ Vista</button>
+    <label class="chk"><input type="checkbox" id="chk-frames"> Sistemas de ref.</label>
+    <label class="chk"><input type="checkbox" id="chk-axes"> Ejes de articulación</label>
+    <label class="chk"><input type="checkbox" id="chk-limits" checked> Límites</label>
+    <label class="chk"><input type="checkbox" id="chk-trace" checked> Traza</label>
+    <button id="btn-clear-trace" title="Borrar traza y marcas">Borrar traza</button>
+  </div>
+</header>
+<main>
+  <section id="view3d">
+    <div id="canvas-host"></div>
+    <div id="hud">
+      <div><b>Efector</b> <span id="hud-p">—</span></div>
+      <div><b>q</b> <span id="hud-q">—</span></div>
+      <div id="hud-flags"></div>
+    </div>
+    <button id="btn-stop-motion" hidden>■ Detener movimiento</button>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <div id="legend"><span style="color:#e67e22">━ giro</span> <span style="color:#27ae60">━ deslizamiento</span> <span style="color:#c0392b">▮ límite</span></div>
+  </section>
+  <aside id="side">
+    <nav id="tabs"></nav>
+    <div id="panels">
+
+      <section data-tab="joints" class="panel">
+        <h2>Articulaciones</h2>
+        <div id="joint-cards"></div>
+        <div class="row">
+          <label>Velocidad <input type="range" id="speed" min="5" max="100" value="50"> <output id="speed-out">50 %</output></label>
+          <label class="chk" title="Reproduce los movimientos sobre el modelo dinámico (par calculado)"><input type="checkbox" id="chk-dynamic"> Modo dinámico</label>
+        </div>
+        <div class="row"><button id="btn-home">⌂ Ir a HOME</button><button id="btn-home-now" title="Sin animación">HOME inmediato</button>
+          <span class="muted small" id="limits-note"></span></div>
+        <div id="joint-info" class="card small"></div>
+      </section>
+
+      <section data-tab="cartesian" class="panel">
+        <h2>Posición cartesiana</h2>
+        <table class="kv" id="cart-now"></table>
+        <h3>Objetivo</h3>
+        <div class="row xyz"><label>X <input type="number" step="0.01" id="tx"></label><label>Y <input type="number" step="0.01" id="ty"></label><label>Z <input type="number" step="0.01" id="tz"></label></div>
+        <div class="row"><button id="btn-target-here">Objetivo = posición actual</button><button id="btn-target-clear">Quitar objetivo</button></div>
+        <div class="row"><button id="btn-ik" class="primary">Resolver cinemática inversa</button><button id="btn-go-joint">Ir (interp. articular)</button><button id="btn-go-line">Ir (recta)</button></div>
+        <div id="ik-status"></div>
+        <div id="ik-table"></div>
+        <table class="kv" id="cart-err"></table>
+        <p class="muted small">Cinemática inversa en <b>forma cerrada</b> (<code>ArmKinematics.inverse</code>): no hay iteraciones ni «no convergencia». El brazo tiene 3 GDL, así que solo se controla la <b>posición</b>; la orientación del efector es consecuencia de q.</p>
+      </section>
+
+      <section data-tab="program" class="panel">
+        <h2>Programación <small class="muted">Python + <code>arm</code>, <code>kin</code>, <code>np</code></small></h2>
+        <div class="row"><select id="example-select"></select><button id="btn-example">Cargar ejemplo</button></div>
+        <div id="editor-host"></div>
+        <div class="row ctrl">
+          <button id="btn-run" class="primary">▶ Ejecutar</button>
+          <button id="btn-pause" disabled>⏸ Pausa</button>
+          <button id="btn-step" title="Ejecuta hasta la siguiente línea">⏭ Paso</button>
+          <button id="btn-stop" disabled>■ Detener</button>
+          <button id="btn-restart">⟲ Reiniciar</button>
+          <label class="chk"><input type="checkbox" id="chk-stepmode"> Paso a paso</label>
+        </div>
+        <div class="row"><label>Reproducción <input type="range" id="play-rate" min="25" max="400" value="100"> <output id="play-rate-out">×1</output></label></div>
+        <div id="prog-status" class="card small">Escribe un programa o carga un ejemplo.</div>
+        <div class="split">
+          <div><h3>Variables</h3><table class="kv" id="vars-table"></table></div>
+          <div><h3>Salida</h3><pre id="console"></pre></div>
+        </div>
+      </section>
+
+      <section data-tab="tech" class="panel">
+        <h2>Panel técnico</h2>
+        <details open><summary>Tabla DH y variables articulares</summary><div id="tech-dh"></div></details>
+        <details open><summary>Transformaciones homogéneas</summary><div id="tech-T"></div></details>
+        <details open><summary>Posición y orientación (ZXZ)</summary><div id="tech-pose"></div></details>
+        <details open><summary>Jacobiano y singularidades</summary><div id="tech-jac"></div>
+          <div class="row"><label class="chk"><input type="checkbox" id="chk-ellipsoid"> Elipsoide de velocidades y flecha v = J·q̇</label></div>
+          <div class="row xyz"><label>q̇₁ <input type="number" step="0.1" value="0.2" id="qd1"></label><label>q̇₂ <input type="number" step="0.1" value="0" id="qd2"></label><label>q̇₃ <input type="number" step="0.05" value="0" id="qd3"></label></div>
+          <div id="tech-vel" class="small"></div></details>
+        <details><summary>Dinámica: M(q) y g(q)</summary><div id="tech-dyn"></div></details>
+        <details><summary>Estado de los algoritmos</summary><div id="tech-algo" class="small"></div></details>
+        <details><summary>Cinemática inversa iterativa (didáctica)</summary>
+          <div class="row"><select id="iter-method"><option value="dls">Mínimos cuadrados amortiguados</option><option value="newton">Newton (J⁻¹)</option></select>
+          <label>λ <input type="number" id="iter-damp" step="0.01" value="0.05" style="width:4.5em"></label><button id="btn-iter">Ejecutar desde q actual</button></div>
+          <canvas id="iter-plot" width="360" height="120"></canvas><div id="iter-out" class="small"></div></details>
+      </section>
+
+      <section data-tab="workspace" class="panel">
+        <h2>Espacio de trabajo</h2>
+        <div class="row"><button id="btn-ws" class="primary">Mostrar nube alcanzable (3D)</button><button id="btn-ws-hide">Ocultar</button></div>
+        <p class="small muted" id="ws-info">Muestreo uniforme de configuraciones dentro de los límites. Rojo = cerca de una singularidad (|det J| pequeño). El cilindro rojo es la zona prohibida alrededor del eje de q1.</p>
+        <h3>Rebanada por un plano</h3>
+        <div class="row"><select id="sl-axis"><option value="z">z =</option><option value="x">x =</option><option value="y">y =</option></select>
+          <input type="number" id="sl-val" step="0.1" value="2.0" style="width:5em"><button id="btn-slice">Calcular</button></div>
+        <canvas id="slice-canvas" width="320" height="320"></canvas>
+        <div class="small" id="slice-legend"></div>
+        <h3>Límites articulares (provisionales)</h3>
+        <div id="limits-editor"></div>
+      </section>
+
+      <section data-tab="challenges" class="panel">
+        <h2>Retos</h2>
+        <div id="challenge-list"></div>
+        <div id="challenge-detail" class="card"></div>
+      </section>
+    </div>
+  </aside>
+</main>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
