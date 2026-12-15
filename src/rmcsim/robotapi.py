@@ -7,16 +7,19 @@ browser only draws them.
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 import numpy as np
 
 from rmc.robot import Chain, Dynamics, Robot, RobotModelError, dynamics_availability, ops
 from rmc.robot import io as robot_io
+from rmc.robot.motion import MotionError, RobotPlanner
 from rmc.robot.templates import TEMPLATES, make_template, rrp_reference
 from rmc.transforms import matrix_to_euler_zxz
 
 from .config import SimConfig
+from .robotprogram import generic_examples, run_robot_program
 
 MAX_SAMPLES = 40000
 CONVENTIONS = {
@@ -43,6 +46,7 @@ def _fail(exc: Exception) -> dict[str, Any]:
 class RobotService:
     def __init__(self, cfg: SimConfig | None = None) -> None:
         self.cfg = cfg or SimConfig()
+        self.lock = threading.Lock()
 
     # ------------------------------------------------------------------ library
     def templates(self) -> list[dict[str, str]]:
@@ -305,6 +309,53 @@ class RobotService:
             }
         except (RobotModelError, ValueError, KeyError) as exc:
             return _fail(exc)
+
+    # ------------------------------------------------------------------ motion & programs
+    def move(self, body: dict) -> dict[str, Any]:
+        """One planned move: ``kind`` = joint | to | linear (see :mod:`rmc.robot.motion`)."""
+        try:
+            robot = _robot(body)
+            chain = Chain(robot)
+            planner = RobotPlanner(chain)
+            q0 = chain.check_q(body["q0"])
+            speed = float(body.get("speed", 1.0))
+            duration = None if body.get("duration") is None else float(body["duration"])
+            dyn = bool(body.get("dynamics"))
+            kind = body["kind"]
+            if kind == "joint":
+                tl = planner.joint_move(q0, body["target"], speed, duration, dyn)
+            elif kind == "to":
+                tl = planner.joint_move_to_point(q0, body["target"], speed, duration, dyn)
+            elif kind == "linear":
+                tl = planner.linear_move(q0, body["target"], speed, duration, dyn)
+            else:
+                return {
+                    "ok": False,
+                    "category": "request",
+                    "message": f"movimiento desconocido: {kind!r}",
+                }
+        except MotionError as exc:
+            return {
+                "ok": False,
+                "category": exc.category,
+                "message": str(exc),
+                "violations": exc.info.get("violations", []),
+            }
+        except (RobotModelError, ValueError, KeyError) as exc:
+            return {"ok": False, "category": "request", "message": str(exc)}
+        return {"ok": True, "timeline": tl.to_json(5)}
+
+    def program(self, body: dict) -> dict[str, Any]:
+        try:
+            robot = _robot(body)
+            with self.lock:
+                res = run_robot_program(str(body["code"]), robot, body.get("q0"))
+        except (RobotModelError, ValueError) as exc:
+            return _fail(exc)
+        return {"ok_request": True, **res}
+
+    def examples(self) -> list[dict[str, str]]:
+        return generic_examples()
 
     def compare(self, body: dict) -> dict[str, Any]:
         rows = []

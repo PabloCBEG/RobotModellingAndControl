@@ -27,7 +27,7 @@ rmc-sim = "rmcsim.server:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-rmcsim = ["web/**/*", "examples/*.py"]
+rmcsim = ["web/**/*", "examples/*.py", "examples_generic/*.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -48,7 +48,7 @@ ignore = ["N802", "N803", "N806", "E741"]  # engineering notation (M, J, Kp, L0 
 [tool.mypy]
 python_version = "3.13"
 ignore_missing_imports = true
-exclude = ["src/rmcsim/examples/"]  # student programs run in an injected namespace
+exclude = ["src/rmcsim/examples/", "src/rmcsim/examples_generic/"]  # student programs run in an injected namespace
 
 [tool.ruff.lint.isort]
 known-first-party = ["rmc", "rmcsim", "legacy_matlab"]
@@ -56,7 +56,8 @@ known-first-party = ["rmc", "rmcsim", "legacy_matlab"]
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["E501"]
 "scripts/*" = ["E501"]
-"src/rmcsim/examples/*" = ["F821", "E402", "B905"]  # student programs: arm, kin, np ... are injected by the runner
+"src/rmcsim/examples/*" = ["F821", "E402", "B905"]
+"src/rmcsim/examples_generic/*" = ["F821", "E402", "B905"]  # student programs: arm, kin, np ... are injected by the runner
 "src/rmcsim/challenges.py" = ["E501"]  # user-facing Spanish texts
 "src/rmcsim/targets.py" = ["E501"]
 "src/rmcsim/robotapi.py" = ["E501"]  # user-facing Spanish texts

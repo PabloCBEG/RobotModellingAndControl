@@ -48,6 +48,7 @@ src/rmc/            core model (single source of truth)         ── no depend
     dynamics.py         Dynamics (generic RNEA), dynamics_availability() (refuses when data is missing)
     templates.py        SerialBuilder, templates (rrp_reference built from the repo's DH/params), composite_joint
     ops.py              validity-preserving edits (add/remove/duplicate/move), estimate_inertial
+    motion.py           RobotPlanner → Timeline (joint / to point / Cartesian line), MotionError categories, demo-vs-vmax speeds
     io.py               JSON (versioned) + URDF subset (reports what it cannot represent)
 src/rmcsim/         simulator (this is the part built for the 3D app)
   config.py           JointSpec/SimConfig: limits, vmax (PROVISIONAL, editable, JSON-overridable)
@@ -61,11 +62,13 @@ src/rmcsim/         simulator (this is the part built for the 3D app)
                       set_speed, set_mode, mark, ik, check, position, orientation, jacobian, limits)
   challenges.py       10 challenges: public_catalog() (no solutions) + check_challenge()
   scene.py            model_description() (DH, link cylinders, actuators) + fk_report() for the UI
-  robotapi.py         stateless /api/robot/* service for the generic builder (uses rmc.robot only)
+  robotapi.py         stateless /api/robot/* service for the generic builder (uses rmc.robot only); move/program/examples
+  robotprogram.py     generic `arm` API + run_robot_program() (shares the sandbox in program.execute_traced)
+  examples_generic/   example programs valid for any robot
   server.py           stdlib ThreadingHTTPServer: JSON API + static files; local-only (Host/Origin checks)
   examples/*.py       student example programs (first line `# Title`)
   web/                front end, no build step: index.html (RRP simulator), builder.html (generic builder),
-                      css/, js/{app,scene3d,kin,player,editor,api}.js, js/{builder,robot3d}.js,
+                      css/, js/{app,scene3d,kin,player,editor,api}.js, js/{builder,robot3d,plots}.js,
                       vendor/three (three.js r187 + OrbitControls, MIT)
 tests/              pytest: test_* for rmc (81) and test_rmcsim_* (58), tests/web/e2e.mjs (Playwright)
 docs/               AUDIT, ARCHITECTURE, MODEL, VALIDATION (rmc); SIMULADOR, GUIA_PROFESOR (rmcsim)
@@ -127,7 +130,7 @@ CI (`.github/workflows/ci.yml`): Python 3.10 and 3.13 — ruff, mypy (numpy 2.2 
 
 ## 7. Known gaps / open questions (do not paper over)
 
-Generic builder: programming editor/challenges still RRP-only, actuators/friction/loads stored but unused in dynamics,
+Generic builder: challenges and autocomplete still RRP-only (programming + trajectories + plots are generic; speeds default to a *demo* basis when `vmax` is undefined; τ(t) is inverse dynamics of the reference, needs complete physical data), actuators/friction/loads stored but unused in dynamics,
 no GLTF import, no parallel robots (see `docs/ROBOT_BUILDER.md` §9). RRP simulator: limits/speeds/torques provisional; 3-DOF only (no wrist L4–L6, no gripper; L6 placement of the 6-DOF
 table unvalidated); position-only control (no orientation error); stop-and-go waypoints (no blending);
 hollow-vs-solid links and joint-3 drive units are open (`docs/VALIDATION.md`); no real-hardware adapter;

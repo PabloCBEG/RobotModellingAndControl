@@ -21,3 +21,6 @@ details { margin:.4rem 0; } summary { cursor:pointer; color:var(--muted); font-s
 table.kv.cmp td, table.kv.cmp th { text-align:left; }
 .sliderrow { display:grid; grid-template-columns:5.5em 1fr 8.5em; gap:.4rem; align-items:center; margin:.35rem 0; } .sliderrow input[type=range] { width:100%; }
 .sliderrow.over output { color:var(--bad); font-weight:700; }
+.plotbox { margin:.4rem 0; border:1px solid var(--line); border-radius:8px; padding:.25rem .4rem; background:#fff; }
+.plothead { display:flex; flex-wrap:wrap; gap:.4rem; align-items:baseline; font-size:12.5px; } .plothead .legend { margin-left:auto; font-size:11px; }
+.plotbox canvas { width:100%; height:120px; display:block; }

@@ -161,3 +161,41 @@ def test_robot_endpoints_are_local_only(base):
 def test_builder_page_is_served(base):
     req = urllib.request.urlopen(base + "/builder.html")
     assert b"Constructor de robots" in req.read()
+
+
+def test_move_endpoint_plans_and_rejects(base):
+    robot = template(base, "scara")
+    ok = call(
+        base,
+        "/api/robot/move",
+        {"robot": robot, "q0": [0, 0, 0, 0], "kind": "joint", "target": [0.3, 0.2, 0.0, 0.1]},
+    )[1]
+    assert ok["ok"] and len(ok["timeline"]["t"]) > 5
+    assert len(ok["timeline"]["frames"][0]) % 16 == 0
+    bad = call(
+        base,
+        "/api/robot/move",
+        {"robot": robot, "q0": [0, 0, 0, 0], "kind": "joint", "target": [99, 0, 0, 0]},
+    )[1]
+    assert bad["ok"] is False and bad["category"] == "limits"
+    unknown = call(base, "/api/robot/move", {"robot": robot, "q0": [0] * 4, "kind": "x"})[1]
+    assert unknown["ok"] is False and unknown["category"] == "request"
+
+
+def test_program_endpoint_and_examples(base):
+    ex = call(base, "/api/robot/examples")[1]
+    assert len(ex) >= 4
+    robot = template(base, "articulated6")
+    res = call(base, "/api/robot/program", {"robot": robot, "code": ex[0]["code"]})[1]
+    assert res["events"][-1]["type"] == "end"
+
+
+def test_program_endpoint_is_local_only(base):
+    robot = template(base, "scara")
+    code, _ = call(
+        base,
+        "/api/robot/program",
+        {"robot": robot, "code": "pass"},
+        headers={"Host": "evil.example"},
+    )
+    assert code in (400, 403)

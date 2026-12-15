@@ -170,6 +170,7 @@ def make_handler(sim: Simulator, allowed_hosts: set[str]):
         "/api/challenges": lambda: sim.challenge_catalog(),
         "/api/examples": lambda: sim.examples(),
         "/api/robot/templates": lambda: sim.robots.templates(),
+        "/api/robot/examples": lambda: sim.robots.examples(),
     }
     posts = {
         "/api/fk": sim.fk,
@@ -190,6 +191,8 @@ def make_handler(sim: Simulator, allowed_hosts: set[str]):
         "/api/robot/workspace": lambda b: sim.robots.workspace(b),
         "/api/robot/dynamics": lambda b: sim.robots.dynamics(b),
         "/api/robot/compare": lambda b: sim.robots.compare(b),
+        "/api/robot/move": lambda b: sim.robots.move(b),
+        "/api/robot/program": lambda b: sim.robots.program(b),
         "/api/robot/import": lambda b: sim.robots.import_(b),
         "/api/robot/export": lambda b: sim.robots.export(b),
     }

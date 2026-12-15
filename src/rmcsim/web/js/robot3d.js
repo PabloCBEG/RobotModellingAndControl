@@ -70,7 +70,8 @@ export class RobotView {
     this.scene.add(this.grid, this.floor);
     this.robotRoot = new THREE.Group();
     this.cloud = new THREE.Group();
-    this.scene.add(this.robotRoot, this.cloud);
+    this.marks = new THREE.Group();
+    this.scene.add(this.robotRoot, this.cloud, this.marks);
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(container);
     this.setStyle(this.style);
@@ -239,6 +240,22 @@ export class RobotView {
     this.robotRoot.updateMatrixWorld(true);
     this.requestRender();
   }
+
+  /** Pose from flat row-major arrays (links×16, joints×16) as sampled by the server. */
+  setFlatPose(frames, pre) {
+    this.linkGroups.forEach((g, k) => { g.matrix.set(...frames.slice(k * 16, k * 16 + 16)); });
+    this.jointGroups.forEach((g, i) => { g.matrix.set(...pre.slice(i * 16, i * 16 + 16)); });
+    this.robotRoot.updateMatrixWorld(true);
+    this.requestRender();
+  }
+
+  addMark(p, label) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.018, 14, 10), new THREE.MeshBasicMaterial({ color: 0x8e44ad, depthTest: false }));
+    m.position.set(...p); m.renderOrder = 7;
+    const t = textSprite(label || '', '#6c3483', 0.22); t.position.set(p[0], p[1], p[2] + 0.05);
+    this.marks.add(m, t); this.requestRender();
+  }
+  clearMarks() { this.marks.clear(); this.requestRender(); }
 
   /** World positions [[x,y,z],...] of link frames (for tests). */
   worldMatrices() { return this.linkGroups.map((g) => g.matrixWorld.toArray()); }
