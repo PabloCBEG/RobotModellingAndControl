@@ -84,10 +84,21 @@ rmc-sim            # http://127.0.0.1:8765/  (local only: it executes student co
 Docs: [docs/SIMULADOR.md](docs/SIMULADOR.md) (architecture, audit, implemented/partial/pending),
 [docs/GUIA_PROFESOR.md](docs/GUIA_PROFESOR.md) (teacher guide).
 
+### Robot builder · Constructor de robots (`builder.html`)
+
+Beyond the RRP: build **any serial manipulator** (R, P, helical and fixed joints; cylindrical/spherical/planar as
+expanded composites), parametrise links (visual primitives, mass, CoM, inertia — unknown stays unknown) and study it with
+one generic engine (`rmc.robot`): FK, Jacobian, singularities, numeric IK, workspace, recursive Newton-Euler, with honest
+*calculado / estimado / no disponible* status. Two switchable 3D looks (commercial PBR / classic didactic), a robot library,
+versioned JSON and partial URDF. The original RRP is kept as a validated reference template. Open
+`http://127.0.0.1:8765/builder.html` after `rmc-sim`. Docs: [docs/ROBOT_BUILDER.md](docs/ROBOT_BUILDER.md).
+
+![Robot builder](docs/figures/builder_comercial.png)
+
 ## Verify
 
 ```bash
-pytest                                   # 81 tests, ~20 s
+pytest                                   # ~250 tests (browser tests need node + playwright)
 python scripts/validation_report.py      # regenerates the numbers in docs/VALIDATION.md
 ```
 
@@ -103,6 +114,7 @@ questions.
 * [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): structure and design decisions
 * [docs/MODEL.md](docs/MODEL.md): equations, conventions, assumptions
 * [docs/VALIDATION.md](docs/VALIDATION.md): validation strategy and results
+* [docs/ROBOT_BUILDER.md](docs/ROBOT_BUILDER.md): generic robot builder and engine (data model, conventions, status)
 
 ## Licence
 
