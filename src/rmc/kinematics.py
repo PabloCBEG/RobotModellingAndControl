@@ -313,7 +313,7 @@ class ArmKinematics:
             raise SingularConfigurationError(
                 f"Jacobian is singular (det = {det:.3e}) at q = {np.asarray(q).tolist()}"
             )
-        return np.linalg.inv(self.jacobian(q))
+        return np.asarray(np.linalg.inv(self.jacobian(q)), dtype=np.float64)
 
     def singularity(self, q: ArrayLike, tol: float = 1e-6) -> list[str]:
         """Classify the singularities present at ``q`` (empty list if regular).

@@ -161,7 +161,7 @@ class CartesianReference:
         # Solve the whole path once on a dense grid: fails early if any point
         # is unreachable, and fixes the IK branch so that sample() is a pure
         # function of t (the integrator may evaluate times out of order).
-        self._u_grid = np.linspace(0.0, 1.0, 721)
+        self._u_grid = np.linspace(0.0, 1.0, 721, dtype=np.float64)
         self._q_grid = ik_along_path(self.kin, self.path.position(self._u_grid), self.q_start)
 
     def sample(self, t: float) -> tuple[FloatArray, FloatArray, FloatArray]:
