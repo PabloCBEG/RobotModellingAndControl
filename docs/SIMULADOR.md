@@ -153,6 +153,10 @@ accidentes, **no ataques**. Por eso el servidor solo escucha en `127.0.0.1` y re
 
 ## 7. Instalación y ejecución
 
+**Lo más sencillo:** doble clic en `Simulador.bat` (Windows), `Simulador.command` (macOS) o `simulador.sh` (Linux; o `python iniciar_simulador.py`). La primera vez crea `.venv` e instala NumPy/SciPy (necesita Internet); después abre el navegador directamente.
+
+Manualmente:
+
 ```bash
 python -m pip install -e ".[dev]"     # numpy, scipy (+ pytest, sympy, matplotlib para desarrollo)
 rmc-sim                               # o: python -m rmcsim   → abre http://127.0.0.1:8765/

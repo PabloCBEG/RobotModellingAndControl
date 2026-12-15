@@ -72,6 +72,8 @@ Jacobian/singularity tools, workspace visualisation, joint and Cartesian traject
 step-by-step debugging, three learning modes and ten graded challenges. All robotics maths is delegated to
 `rmc`; the browser only draws. Joint limits and speeds are **provisional** because the repository has none.
 
+**Doble clic** (instala lo necesario la primera vez, requiere Python ≥ 3.10 e Internet esa vez): `Simulador.bat` (Windows), `Simulador.command` (macOS), `simulador.sh` (Linux) o `python iniciar_simulador.py`.
+
 ```bash
 python -m pip install -e .
 rmc-sim            # http://127.0.0.1:8765/  (local only: it executes student code)
