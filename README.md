@@ -120,3 +120,11 @@ questions.
 
 MIT, see [LICENSE](LICENSE). The course brief and the obfuscated course files
 (`*.p`) in `legacy/matlab` belong to their authors.
+
+## Versión portable (un solo ejecutable)
+
+`packaging/launcher.py` + PyInstaller generan un único archivo (~70 MB) que no necesita Python instalado.
+El flujo `.github/workflows/release.yml` lo construye para Windows, macOS y Linux:
+Actions → «Portable build» → «Run workflow», y se descarga de los artefactos de la ejecución
+(o se adjunta a una Release al crear una etiqueta `vX.Y`). En local: `pip install pyinstaller` y el
+comando del flujo. No está firmado: Windows SmartScreen y macOS Gatekeeper pedirán confirmación la primera vez.

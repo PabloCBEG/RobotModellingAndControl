@@ -1,0 +1,67 @@
+name: Portable build
+
+# Builds a single-file executable per OS with PyInstaller.
+# Manual run: Actions > Portable build > Run workflow (artifacts are downloadable from the run).
+# Tag `v*`: the same files are attached to a GitHub Release.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: simulador-rrp-windows
+            exe: simulador-rrp.exe
+          - os: macos-latest
+            name: simulador-rrp-macos
+            exe: simulador-rrp
+          - os: ubuntu-latest
+            name: simulador-rrp-linux
+            exe: simulador-rrp
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e . pyinstaller
+      - name: Build
+        shell: bash
+        run: |
+          pyinstaller --onefile --name simulador-rrp \
+            --collect-data rmcsim --collect-submodules rmcsim --collect-submodules rmc \
+            --add-data "src/rmcsim/examples${PATHSEP:-:}rmcsim/examples" \
+            --add-data "src/rmcsim/examples_generic${PATHSEP:-:}rmcsim/examples_generic" \
+            --exclude-module matplotlib --exclude-module sympy --exclude-module tkinter \
+            packaging/launcher.py
+        env:
+          PATHSEP: ${{ runner.os == 'Windows' && ';' || ':' }}
+      - name: Smoke test
+        shell: bash
+        run: |
+          ./dist/${{ matrix.exe }} --no-browser --port 8861 &
+          sleep 15
+          curl -sf http://127.0.0.1:8861/builder.html > /dev/null
+          curl -sf http://127.0.0.1:8861/api/robot/examples | grep -q "01_mover"
+          kill %1 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist/${{ matrix.exe }}
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          cp dist/${{ matrix.exe }} "${{ matrix.name }}${{ runner.os == 'Windows' && '.exe' || '' }}"
+          gh release create "$GITHUB_REF_NAME" --generate-notes 2>/dev/null || true
+          gh release upload "$GITHUB_REF_NAME" "${{ matrix.name }}${{ runner.os == 'Windows' && '.exe' || '' }}" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
