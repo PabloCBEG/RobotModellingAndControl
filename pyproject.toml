@@ -59,3 +59,5 @@ known-first-party = ["rmc", "rmcsim", "legacy_matlab"]
 "src/rmcsim/examples/*" = ["F821", "E402", "B905"]  # student programs: arm, kin, np ... are injected by the runner
 "src/rmcsim/challenges.py" = ["E501"]  # user-facing Spanish texts
 "src/rmcsim/targets.py" = ["E501"]
+"src/rmcsim/robotapi.py" = ["E501"]  # user-facing Spanish texts
+"src/rmc/robot/*" = ["E501"]  # user-facing Spanish validation messages

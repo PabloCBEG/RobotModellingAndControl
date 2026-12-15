@@ -31,6 +31,12 @@ def rot_x(angle: float) -> FloatArray:
     return np.array([[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]])
 
 
+def rot_y(angle: float) -> FloatArray:
+    """Rotation matrix about the y axis."""
+    c, s = np.cos(angle), np.sin(angle)
+    return np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]])
+
+
 def rot_z(angle: float) -> FloatArray:
     """Rotation matrix about the z axis."""
     c, s = np.cos(angle), np.sin(angle)

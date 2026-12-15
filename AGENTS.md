@@ -42,6 +42,13 @@ src/rmc/            core model (single source of truth)         ── no depend
   control.py          PD, PD+g, PID, ComputedTorque controllers + gain design
   simulation.py       solve_ivp closed/open-loop simulation
   studies.py plotting.py cli.py symbolic.py   coursework tasks, figures, `rmc` CLI, SymPy cross-check
+  robot/              GENERIC serial-robot engine (no viewer dependency, see docs/ROBOT_BUILDER.md)
+    model.py            Robot/Link/Joint/Inertial/Visual dataclasses, schema `rmc.robot` v1, validate() (None = unknown)
+    kinematics.py       Chain: frames, jacobian, singularity, inverse (numeric DLS), sample_workspace
+    dynamics.py         Dynamics (generic RNEA), dynamics_availability() (refuses when data is missing)
+    templates.py        SerialBuilder, templates (rrp_reference built from the repo's DH/params), composite_joint
+    ops.py              validity-preserving edits (add/remove/duplicate/move), estimate_inertial
+    io.py               JSON (versioned) + URDF subset (reports what it cannot represent)
 src/rmcsim/         simulator (this is the part built for the 3D app)
   config.py           JointSpec/SimConfig: limits, vmax (PROVISIONAL, editable, JSON-overridable)
   targets.py          classify_target (reachable|unreachable|limits|singular), best_joint_solution,
@@ -54,9 +61,11 @@ src/rmcsim/         simulator (this is the part built for the 3D app)
                       set_speed, set_mode, mark, ik, check, position, orientation, jacobian, limits)
   challenges.py       10 challenges: public_catalog() (no solutions) + check_challenge()
   scene.py            model_description() (DH, link cylinders, actuators) + fk_report() for the UI
+  robotapi.py         stateless /api/robot/* service for the generic builder (uses rmc.robot only)
   server.py           stdlib ThreadingHTTPServer: JSON API + static files; local-only (Host/Origin checks)
   examples/*.py       student example programs (first line `# Title`)
-  web/                front end, no build step: index.html, css/, js/{app,scene3d,kin,player,editor,api}.js,
+  web/                front end, no build step: index.html (RRP simulator), builder.html (generic builder),
+                      css/, js/{app,scene3d,kin,player,editor,api}.js, js/{builder,robot3d}.js,
                       vendor/three (three.js r187 + OrbitControls, MIT)
 tests/              pytest: test_* for rmc (81) and test_rmcsim_* (58), tests/web/e2e.mjs (Playwright)
 docs/               AUDIT, ARCHITECTURE, MODEL, VALIDATION (rmc); SIMULADOR, GUIA_PROFESOR (rmcsim)
@@ -82,6 +91,14 @@ Dependency direction: `rmc` ← `rmcsim` ← `web`. Never import `rmcsim` from `
    (resource limits) for programs. Plans are **rejected, never clamped**.
 5. Learning modes (Básico / Programación / Ingeniería) are only CSS/tab visibility on top of one shared state.
 
+### Generic robot builder (second front end)
+
+`builder.html` + `js/builder.js` edit a robot **JSON** (schema `rmc.robot`), POST it to `/api/robot/*` and draw the
+returned 4×4 matrices with `js/robot3d.js` (two interchangeable appearances, *commercial* PBR / *classic* flat, hanging from the
+same frame groups). No kinematics in JS. Structural edits go through `rmc.robot.ops` (always valid); free edits are checked by
+`Robot.validate()` and an invalid robot is never analysed. The RRP simulator above is unchanged; `rmc.robot.rrp_reference()` rebuilds
+the same arm from the repo's DH table/parameters and tests prove FK, Jacobian and RNEA equal `ArmKinematics`/`ArmDynamics`.
+
 ## 5. Invariants that tests enforce — keep them true
 
 * Visual geometry = math: link segment ends at HOME equal the course figure coordinates; each actuator
@@ -89,6 +106,9 @@ Dependency direction: `rmc` ← `rmcsim` ← `web`. Never import `rmcsim` from `
   `matrixWorld` equals `chain.frames` (`tests/test_rmcsim_geometry.py`, `tests/web/e2e.mjs`).
 * Motions are the repo's own `JointQuintic`/`CartesianReference`; speeds ≤ vmax; Cartesian lines are straight.
 * Do not duplicate robotics maths in JS or in `rmcsim`: call `rmc`.
+* Generic engine: unknown data stays `None` (never defaulted); dynamics is refused unless every moving link has mass+CoM+physical
+  inertia; `estimated` data yields status `estimado`; changing appearance never changes a transform; the generic RRP equals the
+  original (`tests/test_robot_kinematics.py`, `test_robot_dynamics.py`).
 * Challenges are solvable by real programs and never leak solutions (`test_rmcsim_challenges.py`).
 * The program endpoint runs student code: keep restricted builtins/imports, step/time/motion limits, and the
   local-only Host/Origin check.
@@ -107,7 +127,8 @@ CI (`.github/workflows/ci.yml`): Python 3.10 and 3.13 — ruff, mypy (numpy 2.2 
 
 ## 7. Known gaps / open questions (do not paper over)
 
-Limits/speeds/torques provisional; 3-DOF only (no wrist L4–L6, no gripper; L6 placement of the 6-DOF
+Generic builder: programming editor/challenges still RRP-only, actuators/friction/loads stored but unused in dynamics,
+no GLTF import, no parallel robots (see `docs/ROBOT_BUILDER.md` §9). RRP simulator: limits/speeds/torques provisional; 3-DOF only (no wrist L4–L6, no gripper; L6 placement of the 6-DOF
 table unvalidated); position-only control (no orientation error); stop-and-go waypoints (no blending);
 hollow-vs-solid links and joint-3 drive units are open (`docs/VALIDATION.md`); no real-hardware adapter;
 no block-based programming; UI is Spanish only. Full status table: `docs/SIMULADOR.md` §6.

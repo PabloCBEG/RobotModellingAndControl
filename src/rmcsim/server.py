@@ -28,6 +28,7 @@ from . import challenges, scene, targets
 from .config import SimConfig, load_config
 from .motion import MotionPlanner
 from .program import run_program
+from .robotapi import RobotService
 from .targets import TargetError
 
 WEB_DIR = Path(__file__).parent / "web"
@@ -44,6 +45,7 @@ class Simulator:
         self.dyn = ArmDynamics(self.params)
         self.cfg = cfg or SimConfig()
         self.lock = threading.Lock()
+        self.robots = RobotService(self.cfg)
 
     # -- API methods (pure functions of the request body) ----------------------
     def model(self) -> dict[str, Any]:
@@ -167,6 +169,7 @@ def make_handler(sim: Simulator, allowed_hosts: set[str]):
         "/api/config": lambda: sim.get_config(),
         "/api/challenges": lambda: sim.challenge_catalog(),
         "/api/examples": lambda: sim.examples(),
+        "/api/robot/templates": lambda: sim.robots.templates(),
     }
     posts = {
         "/api/fk": sim.fk,
@@ -178,6 +181,17 @@ def make_handler(sim: Simulator, allowed_hosts: set[str]):
         "/api/program": sim.program,
         "/api/config": sim.set_config,
         "/api/challenge/check": sim.challenge_check,
+        "/api/robot/template": lambda b: sim.robots.template(b),
+        "/api/robot/validate": lambda b: sim.robots.validate(b),
+        "/api/robot/analyze": lambda b: sim.robots.analyze(b),
+        "/api/robot/edit": lambda b: sim.robots.edit(b),
+        "/api/robot/estimate": lambda b: sim.robots.estimate(b),
+        "/api/robot/ik": lambda b: sim.robots.ik(b),
+        "/api/robot/workspace": lambda b: sim.robots.workspace(b),
+        "/api/robot/dynamics": lambda b: sim.robots.dynamics(b),
+        "/api/robot/compare": lambda b: sim.robots.compare(b),
+        "/api/robot/import": lambda b: sim.robots.import_(b),
+        "/api/robot/export": lambda b: sim.robots.export(b),
     }
 
     class Handler(BaseHTTPRequestHandler):

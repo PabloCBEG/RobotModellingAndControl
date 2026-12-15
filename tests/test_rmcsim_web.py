@@ -58,3 +58,28 @@ def test_front_end_end_to_end(tmp_path):
     failed = [r for r in data if not r["ok"]]
     assert not failed, json.dumps(failed, indent=1)
     assert len(data) >= 15
+
+
+def test_robot_builder_end_to_end(tmp_path):
+    server, _ = create_server("127.0.0.1", 0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}"
+        proc = subprocess.run(
+            ["node", "builder_e2e.mjs", url],
+            cwd=WEB_TESTS,
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+    lines = [ln for ln in proc.stdout.splitlines() if ln.startswith(("[", "{"))]
+    assert lines, f"no result from builder_e2e.mjs\n{proc.stdout}\n{proc.stderr}"
+    data = json.loads(lines[-1])
+    if isinstance(data, dict):
+        pytest.fail(f"builder e2e aborted: {data.get('fatal')} | errors: {data.get('errors')}")
+    failed = [r for r in data if not r["ok"]]
+    assert not failed, json.dumps(failed, indent=1)
+    assert len(data) >= 18
