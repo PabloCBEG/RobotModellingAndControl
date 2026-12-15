@@ -116,6 +116,12 @@ the same arm from the repo's DH table/parameters and tests prove FK, Jacobian an
 * The program endpoint runs student code: keep restricted builtins/imports, step/time/motion limits, and the
   local-only Host/Origin check.
 
+### Web build without a server (Pyodide)
+
+`scripts/build_web.py` → `dist/`: same front end + `packaging/web/static-shim.js` (replaces `fetch('/api/…')`) +
+`packaging/web/pyworker.js` (Pyodide worker running `rmcsim.server.handle_api` over `build_routes`). Zero backend duplication:
+`server.py` exposes `build_routes()` / `handle_api()` used by both the HTTP handler and the browser. `vercel.json` deploys it.
+
 ## 6. Commands
 
 ```bash
