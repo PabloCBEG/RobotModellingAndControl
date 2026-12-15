@@ -116,10 +116,11 @@ class Dynamics:
         pre, post = ch.frames(q)
         m = len(ch.joints)
         zero = np.zeros(3)
-        omega, alpha = zero.copy(), zero.copy()
+        omega: FloatArray = zero.copy()
+        alpha: FloatArray = zero.copy()
         # base acceleration trick: accelerating the base by −g is equivalent to gravity
-        acc = -self.gravity if gravity else zero.copy()
-        p_prev = zero.copy()  # origin of the previous body frame (world)
+        acc: FloatArray = -self.gravity if gravity else zero.copy()
+        p_prev: FloatArray = zero.copy()  # origin of the previous body frame (world)
         omegas, alphas, acc_c, o_pre, c_world, I_world = [], [], [], [], [], []
         for i in range(m):
             info = ch.info[i]
@@ -164,7 +165,9 @@ class Dynamics:
             I_world.append(R_i @ self._inertia[i] @ R_i.T)
             p_prev = p_i
         tau = np.zeros(ch.n)
-        f_next, n_next, o_next = zero.copy(), zero.copy(), zero.copy()
+        f_next: FloatArray = zero.copy()
+        n_next: FloatArray = zero.copy()
+        o_next: FloatArray = zero.copy()
         for i in reversed(range(m)):
             F = self._mass[i] * acc_c[i]
             f = f_next + F
@@ -220,7 +223,7 @@ class Dynamics:
         rhs = self.chain.check_q(tau) - self._rnea(
             q, self.chain.check_q(qd), np.zeros(self.chain.n), True
         )
-        return np.linalg.solve(self.mass_matrix(q), rhs)
+        return np.asarray(np.linalg.solve(self.mass_matrix(q), rhs), dtype=np.float64)
 
     def potential_energy(self, q: ArrayLike) -> float:
         links = self.chain.link_frames(q)
