@@ -21,6 +21,7 @@ from numpy.typing import ArrayLike
 
 from rmc.dynamics import ArmDynamics
 from rmc.kinematics import ArmKinematics
+from rmc.transforms import FloatArray
 
 from .config import SimConfig
 from .motion import MotionPlanner, Timeline
@@ -47,8 +48,8 @@ class VirtualDriver:
 
     def __init__(self, cfg: SimConfig, q0: ArrayLike | None = None) -> None:
         self.cfg = cfg
-        self._q = np.asarray(cfg.home if q0 is None else q0, dtype=float).copy()
-        self._qd = np.zeros(3)
+        self._q: FloatArray = np.array(cfg.home if q0 is None else q0, dtype=np.float64)
+        self._qd: FloatArray = np.zeros(3)
         self.stopped = False
 
     def read_joints(self) -> np.ndarray:
