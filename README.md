@@ -120,3 +120,19 @@ questions.
 
 MIT, see [LICENSE](LICENSE). The course brief and the obfuscated course files
 (`*.p`) in `legacy/matlab` belong to their authors.
+
+## Versión portable (un solo ejecutable)
+
+`packaging/launcher.py` + PyInstaller generan un único archivo (~70 MB) que no necesita Python instalado.
+El flujo `.github/workflows/release.yml` lo construye para Windows, macOS y Linux:
+Actions → «Portable build» → «Run workflow», y se descarga de los artefactos de la ejecución
+(o se adjunta a una Release al crear una etiqueta `vX.Y`). En local: `pip install pyinstaller` y el
+comando del flujo. No está firmado: Windows SmartScreen y macOS Gatekeeper pedirán confirmación la primera vez.
+
+## Versión web sin servidor (Vercel)
+
+`python scripts/build_web.py` genera `dist/`: la misma interfaz, pero las llamadas `/api/*` las responde
+**el mismo código Python** (`rmc` + `rmcsim`) ejecutándose en el navegador con Pyodide (numpy + scipy),
+dentro de un Web Worker. No hay servidor que ejecute código ajeno: el programa del alumno corre en su propio
+navegador. La primera carga descarga unos 30 MB de Python/numpy/scipy desde jsDelivr (después queda en caché).
+`vercel.json` ya apunta a ese build (`outputDirectory: dist`). Prueba local: `python -m http.server -d dist 8000`.

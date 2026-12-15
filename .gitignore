@@ -16,3 +16,4 @@ results/
 *.asv
 *.slxc
 slprj/
+dist/

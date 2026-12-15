@@ -163,7 +163,7 @@ def _clean(obj: Any) -> Any:
     return obj
 
 
-def make_handler(sim: Simulator, allowed_hosts: set[str]):
+def build_routes(sim: Simulator) -> tuple[dict[str, Any], dict[str, Any]]:
     gets = {
         "/api/model": lambda: sim.model(),
         "/api/config": lambda: sim.get_config(),
@@ -196,6 +196,41 @@ def make_handler(sim: Simulator, allowed_hosts: set[str]):
         "/api/robot/import": lambda b: sim.robots.import_(b),
         "/api/robot/export": lambda b: sim.robots.export(b),
     }
+    return gets, posts
+
+
+def handle_api(
+    routes: tuple[dict[str, Any], dict[str, Any]], method: str, path: str, raw_body: bytes | str
+) -> tuple[int, str]:
+    """Transport-independent request handling: ``(status, json_text)``.
+
+    Used by the HTTP handler below and, unchanged, by the in-browser (Pyodide) build.
+    """
+    gets, posts = routes
+    try:
+        if method == "GET":
+            fn = gets.get(path)
+            if fn is None:
+                return 404, json.dumps({"error": "not found"})
+            return 200, json.dumps(_clean(fn()), cls=_Json, allow_nan=False)
+        fn = posts.get(path)
+        if fn is None:
+            return 404, json.dumps({"error": "not found"})
+        if len(raw_body) > MAX_BODY:
+            return 413, json.dumps({"error": "body too large"})
+        body = json.loads(raw_body or b"{}")
+        return 200, json.dumps(_clean(fn(body)), cls=_Json, allow_nan=False)
+    except (KeyError, ValueError, TypeError) as exc:
+        if method == "GET":
+            return 500, json.dumps({"error": f"{type(exc).__name__}: {exc}"})
+        return 400, json.dumps({"error": f"{type(exc).__name__}: {exc}"})
+    except Exception as exc:  # noqa: BLE001
+        return 500, json.dumps({"error": f"{type(exc).__name__}: {exc}"})
+
+
+def make_handler(sim: Simulator, allowed_hosts: set[str]):
+    routes = build_routes(sim)
+    gets, _posts = routes
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "rmcsim"
@@ -248,19 +283,11 @@ def make_handler(sim: Simulator, allowed_hosts: set[str]):
             if not self._local_only():
                 return self._json(HTTPStatus.FORBIDDEN, {"error": "forbidden host"})
             path = urlparse(self.path).path
-            fn = posts.get(path)
-            if fn is None:
-                return self._json(404, {"error": "not found"})
             length = int(self.headers.get("Content-Length") or 0)
             if length > MAX_BODY:
                 return self._json(413, {"error": "body too large"})
-            try:
-                body = json.loads(self.rfile.read(length) or b"{}")
-                return self._json(200, fn(body))
-            except (KeyError, ValueError, TypeError) as exc:
-                return self._json(400, {"error": f"{type(exc).__name__}: {exc}"})
-            except Exception as exc:  # noqa: BLE001
-                return self._json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            status, text = handle_api(routes, "POST", path, self.rfile.read(length))
+            self._send(status, text.encode(), "application/json; charset=utf-8")
 
     return Handler
 
