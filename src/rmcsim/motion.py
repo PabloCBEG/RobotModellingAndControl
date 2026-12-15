@@ -119,7 +119,7 @@ class MotionPlanner:
         try:
             return CartesianReference(self.kin, path, T, q0)
         except WorkspaceError as exc:
-            pts = path.position(np.linspace(0.0, 1.0, 400))
+            pts = path.position(np.linspace(0.0, 1.0, 400, dtype=np.float64))
             for k, pt in enumerate(pts):
                 if self.kin.inverse(pt).shape[0] == 0:
                     raise TargetError(

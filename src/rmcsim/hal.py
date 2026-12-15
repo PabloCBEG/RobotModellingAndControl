@@ -61,7 +61,8 @@ class VirtualDriver:
         v = self.cfg.violations(np.asarray(q).tolist(), tol=1e-7)
         if v:
             raise JointLimitError(f"setpoint outside limits: {v}")
-        self._q, self._qd = np.asarray(q, dtype=float).copy(), np.asarray(qd, dtype=float).copy()
+        self._q = np.array(q, dtype=np.float64)
+        self._qd = np.array(qd, dtype=np.float64)
 
     def stop(self) -> None:
         self._qd = np.zeros(3)
