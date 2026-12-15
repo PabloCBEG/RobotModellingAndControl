@@ -1,6 +1,6 @@
 // Minimal Python code editor: textarea + highlighted mirror + line numbers.
 const KEYWORDS = new Set('and as assert break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield True False None'.split(' '));
-const NAMES = new Set('arm kin dyn np math rmc print range len abs min max sum round float int list enumerate zip sorted TargetError REACHABLE UNREACHABLE LIMITS SINGULAR'.split(' '));
+const NAMES = new Set('arm kin dyn np math rmc print range len abs min max sum round float int list enumerate zip sorted TargetError MotionError REACHABLE UNREACHABLE LIMITS SINGULAR NO_CONVERGENCE'.split(' '));
 const LINE_H = 20, PAD = 8;
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

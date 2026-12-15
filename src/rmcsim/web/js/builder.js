@@ -2,6 +2,8 @@
 // robot description (plain JSON), asks the server to analyse it, and shows what comes back.
 import { post, get } from './api.js';
 import { RobotView } from './robot3d.js';
+import { CodeEditor } from './editor.js';
+import { PlotSet } from './plots.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -10,9 +12,9 @@ const deg = (r) => (r * 180 / Math.PI).toFixed(1) + '°';
 const JTYPES = { R: 'Revoluta', P: 'Prismática', H: 'Helicoidal', F: 'Fija' };
 const COMPOSITES = { C: 'Cilíndrica (R+P)', S: 'Esférica (3R)', PL: 'Plana (P+P+R)' };
 const LS_CUR = 'rmc.robot.current', LS_LIB = 'rmc.robot.library';
-const TABS = [['library', 'Biblioteca'], ['builder', 'Constructor'], ['kin', 'Cinemática'], ['dyn', 'Dinámica'], ['work', 'Espacio de trabajo'], ['status', 'Análisis']];
+const TABS = [['library', 'Biblioteca'], ['builder', 'Constructor'], ['kin', 'Cinemática'], ['motion', 'Movimiento'], ['prog', 'Programación'], ['dyn', 'Dinámica'], ['work', 'Espacio de trabajo'], ['status', 'Análisis']];
 
-const S = { robot: null, q: [], a: null, valid: false, issues: [], sel: { kind: 'link', id: 'base' }, undo: [], redo: [], tab: 'builder', busy: false, again: false, cloud: null, ik: null, wsInfo: null, cmp: null, dynx: null };
+const S = { robot: null, q: [], a: null, valid: false, issues: [], sel: { kind: 'link', id: 'base' }, undo: [], redo: [], tab: 'builder', busy: false, again: false, cloud: null, ik: null, wsInfo: null, cmp: null, dynx: null, playing: false, play: null, prog: null, rec: null, mv: { kind: 'joint', speed: 0.5, duration: '', dynamics: false } };
 const view = new RobotView($('#canvas-host'));
 
 // ---------------------------------------------------------------------------------- helpers
@@ -88,6 +90,8 @@ function renderAll(structural) {
   const t = S.tab;
   if (structural || t === 'builder') renderBuilder();
   if (t === 'kin') renderKin(structural);
+  if (t === 'motion' && (structural || !$('#mv-form'))) renderMotion();
+  if (t === 'prog') renderProgIfNeeded(structural);
   if (t === 'dyn') renderDyn();
   if (t === 'status') renderStatus();
   if (t === 'library') renderLibrary();
@@ -366,7 +370,10 @@ document.addEventListener('change', (e) => {
 });
 document.addEventListener('input', (e) => {
   const t = e.target;
-  if (t.matches && t.matches('input[type=range][data-q]')) { S.q[Number(t.dataset.q)] = Number(t.value); refreshPose(); }
+  if (t.matches && t.matches('input[type=range][data-q]')) {
+    if (S.playing) return toast('Detén la reproducción antes de mover el robot a mano.', 'bad');
+    S.q[Number(t.dataset.q)] = Number(t.value); refreshPose();
+  }
 });
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('button, li[data-kind]'); if (!b) return;
@@ -481,9 +488,198 @@ $('#chk-labels').addEventListener('change', (e) => view.setOption('labels', e.ta
   try { const s = localStorage.getItem(LS_CUR); if (s) robot = JSON.parse(s); } catch { /* ignore corrupt storage */ }
   if (!robot) robot = (await post('/api/robot/template', { key: 'rrp' })).robot;
   S.robot = robot;
-  window.__builder = { S, view, setRobot, showTab, refresh };
+  window.__builder = { S, view, setRobot, showTab, refresh, runProgram, runMotion, playTimeline };
   document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('on', p.dataset.tab === S.tab));
   document.querySelector(`#tabs button[data-tab="${S.tab}"]`).classList.add('on');
   await refresh(true);
   renderLibrary();
 })();
+
+// ---- Movimiento y programación ----------------------------------------------------------------------
+const STATUS_TEXT = { limits: 'fuera de límites', no_convergence: 'sin convergencia', singular: 'singularidad', request: 'petición no válida', python: 'error de Python', syntax: 'error de sintaxis', limit: 'límite de recursos' };
+const hudQ = (q, p) => { $('#hud-q').textContent = q.map((v) => fmt(v, 3)).join(', '); if (p) $('#hud-p').textContent = p.map((v) => fmt(v, 3)).join(', '); };
+const jointNames = () => (S.a ? S.a.joints.filter((j) => j.index !== null).map((j) => j.id) : []);
+
+/** Play one server timeline (frames are precomputed by rmc.robot; nothing is computed here). */
+function playTimeline(tl, { t0 = 0, rate = () => 1 } = {}) {
+  return new Promise((resolve) => {
+    const n = tl.t.length, T = tl.duration;
+    const show = (i) => { view.setFlatPose(tl.frames[i], tl.pre[i]); S.q = tl.q[i].slice(); hudQ(tl.q[i], tl.p[i]); };
+    if (n <= 1 || T <= 0) { resolve('done'); return; }
+    S.playing = true;
+    let t = 0, last = null, idx = 0, raf = 0;
+    const finish = (why) => { cancelAnimationFrame(raf); S.play = null; resolve(why); };
+    S.play = { cancel: () => finish('cancelled'), paused: false };
+    const frame = (now) => {
+      if (last == null) last = now;
+      const dt = Math.min((now - last) / 1000, 0.1); last = now;
+      if (!S.play.paused) t += dt * rate();
+      if (t >= T) { show(n - 1); S.plots.forEach((p) => p.cursor(t0 + T)); finish('done'); return; }
+      while (idx < n - 2 && tl.t[idx + 1] <= t) idx++;
+      show(idx); S.plots.forEach((p) => p.cursor(t0 + t));
+      raf = requestAnimationFrame(frame);
+    };
+    show(0); raf = requestAnimationFrame(frame);
+  });
+}
+
+function buildRec(motions) {
+  const rec = { t: [], q: [], qd: [], p: [], tau: [], names: jointNames(), tauNote: null };
+  let allTau = motions.length > 0;
+  motions.forEach((m) => {
+    const off = m.t_start || 0;
+    m.t.forEach((tt, i) => { rec.t.push(off + tt); rec.q.push(m.q[i]); rec.qd.push(m.qd[i]); rec.p.push(m.p[i]); if (m.tau) rec.tau.push(m.tau[i]); });
+    if (!m.tau && m.t.length > 1) allTau = false;
+    if (m.meta && m.meta.tau_status === 'no_disponible') rec.tauNote = 'no disponible: faltan datos físicos (' + (m.meta.tau_missing || []).slice(0, 2).join('; ') + '…)';
+  });
+  if (!allTau || !rec.tau.length) { rec.tau = null; rec.tauNote = rec.tauNote || 'modo cinemático: activa «Calcular esfuerzos» o usa arm.set_mode("dynamic")'; }
+  return rec;
+}
+
+function renderMotion() {
+  const el = panel('motion'); if (!S.valid || !S.a) { el.innerHTML = '<h2>Movimiento</h2><div class="issue error">Robot no válido.</div>'; return; }
+  const a = S.a, n = a.dof, m = S.mv;
+  const hasPlots = !!$('#plots-motion');
+  const target = m.kind === 'joint'
+    ? `<div class="grid2"><label>q objetivo</label><span class="nums" style="flex-wrap:wrap">${Array.from({ length: n }, (_, i) => `<input type="number" step="any" id="mv-t${i}" value="${fmt(S.q[i], 3)}" title="${esc(jointNames()[i])}">`).join('')}</span></div>`
+    : `<div class="grid2"><label>Punto xyz (m)</label><span class="nums">${a.tip.position.map((v, i) => `<input type="number" step="any" id="mv-t${i}" value="${fmt(v + (i === 0 ? 0.05 : 0), 3)}">`).join('')}</span></div>`;
+  const head = `<h2>Movimiento <span class="badge calculado">calculado</span></h2><div id="mv-form">
+    <div class="row"><select id="mv-kind"><option value="joint" ${m.kind === 'joint' ? 'selected' : ''}>Articular (a q objetivo)</option><option value="to" ${m.kind === 'to' ? 'selected' : ''}>A un punto (IK, interpolación articular)</option><option value="linear" ${m.kind === 'linear' ? 'selected' : ''}>Recta cartesiana</option></select></div>
+    ${target}
+    <div class="row"><label class="small">Velocidad <input type="range" id="mv-speed" min="5" max="100" value="${Math.round(m.speed * 100)}"> <output id="mv-speed-out">${Math.round(m.speed * 100)} %</output></label>
+    <label class="small">Duración (s) <input type="number" id="mv-dur" step="0.1" min="0.1" placeholder="auto" value="${m.duration}" style="width:5em"></label></div>
+    <div class="row"><label class="chk" title="Dinámica inversa de la trayectoria; solo con datos físicos completos"><input type="checkbox" id="mv-dyn" ${m.dynamics ? 'checked' : ''}> Calcular esfuerzos</label>
+    <button id="mv-run" class="primary">▶ Ejecutar</button><button id="mv-stop" ${S.playing ? '' : 'disabled'}>■ Detener</button><button id="mv-home">⌂ Referencia</button></div>
+    <div id="mv-info" class="card small">${S.mvInfo || 'Elige un movimiento. Los planes inválidos se rechazan (nunca se recortan).'}</div></div>`;
+  if (hasPlots) { $('#mv-form').outerHTML = head.slice(head.indexOf('<div id="mv-form">')).replace(/<\/div>$/, '</div>'); const h2 = el.querySelector('h2'); if (h2) h2.outerHTML = head.slice(0, head.indexOf('<div id="mv-form">')); return; }
+  el.innerHTML = head + '<div id="plots-motion"></div>';
+  S.plotsMotion = new PlotSet($('#plots-motion'));
+  S.plots = [S.plotsMotion, ...(S.plotsProg ? [S.plotsProg] : [])];
+  S.plotsMotion.set(S.rec);
+}
+
+function metaHtml(meta) {
+  const w = (meta.warnings || []).map((x) => `<div class="issue warning">${esc(x)}</div>`).join('');
+  return `Duración <b>${fmt(meta.duration, 2)} s</b> · ${meta.empty ? '· movimiento vacío (ya estás en el objetivo)' : `pico q̇ ${(meta.peak_qd || []).map((v) => v.toFixed(2)).join(', ')}`}${meta.speed_note ? `<div class="issue info">${esc(meta.speed_note)}</div>` : ''}${meta.tau_status ? ` · esfuerzos: <span class="badge ${meta.tau_status}">${meta.tau_status.replace('_', ' ')}</span>` : ''}${w}`;
+}
+
+async function runMotion() {
+  if (S.playing) return;
+  const n = S.a.dof, vals = Array.from({ length: S.mv.kind === 'joint' ? n : 3 }, (_, i) => Number($('#mv-t' + i).value));
+  const dur = $('#mv-dur').value;
+  S.mv = { kind: $('#mv-kind').value, speed: Number($('#mv-speed').value) / 100, duration: dur, dynamics: $('#mv-dyn').checked };
+  const r = await post('/api/robot/move', { robot: S.robot, q0: S.q, kind: S.mv.kind, target: vals, speed: S.mv.speed, duration: dur === '' ? null : Number(dur), dynamics: S.mv.dynamics });
+  if (!r.ok) {
+    S.mvInfo = `<span class="badge limits">${esc(STATUS_TEXT[r.category] || r.category)}</span> ${esc(r.message)}`;
+    $('#mv-info').innerHTML = S.mvInfo; toast(r.message, 'bad'); return;
+  }
+  const tl = r.timeline; S.mvInfo = metaHtml(tl.meta); $('#mv-info').innerHTML = S.mvInfo;
+  S.rec = buildRec([{ ...tl, t_start: 0 }]); S.plots.forEach((p) => p.set(S.rec));
+  $('#mv-stop').disabled = false;
+  const why = await playTimeline(tl);
+  $('#mv-stop').disabled = true; S.playing = false;
+  if (why === 'done') S.q = tl.q.at(-1).slice();
+  await refresh(false);
+}
+
+// -- programs
+let editor = null;
+function renderProgIfNeeded() {
+  const el = panel('prog');
+  if (!el.dataset.built) {
+    el.dataset.built = '1';
+    el.innerHTML = `<h2>Programación <small class="muted">Python + <code>arm</code>, <code>kin</code>, <code>dyn</code>, <code>np</code></small></h2>
+      <p class="small muted">La misma API para cualquier robot: <code>arm.dof</code>, <code>arm.limits</code>, <code>arm.move_j/move_to/move_l</code>, <code>arm.ik</code>, <code>arm.check</code>, <code>arm.well_conditioned()</code>…</p>
+      <div class="row"><select id="px-select"></select><button id="px-load">Cargar ejemplo</button></div>
+      <div id="px-editor"></div>
+      <div class="row"><button id="px-run" class="primary">▶ Ejecutar</button><button id="px-pause" disabled>⏸ Pausa</button><button id="px-step">⏭ Paso</button><button id="px-stop" disabled>■ Detener</button>
+        <label class="chk"><input type="checkbox" id="px-stepmode"> Paso a paso</label></div>
+      <div class="row"><label class="small">Reproducción <input type="range" id="px-rate" min="25" max="400" value="100"> <output id="px-rate-out">×1</output></label></div>
+      <div id="px-status" class="card small">Escribe un programa o carga un ejemplo.</div>
+      <div class="split"><div><h3>Variables</h3><table class="kv" id="px-vars"></table></div><div><h3>Salida</h3><pre id="console"></pre></div></div>
+      <div id="plots-prog"></div>`;
+    editor = new CodeEditor($('#px-editor'));
+    S.plotsProg = new PlotSet($('#plots-prog'));
+    S.plots = [S.plotsProg, ...(S.plotsMotion && $('#plots-motion') ? [S.plotsMotion] : [])];
+    S.plotsProg.set(S.rec);
+    get('/api/robot/examples').then((ex) => {
+      S.examples = ex; $('#px-select').innerHTML = ex.map((e, i) => `<option value="${i}">${esc(e.title)}</option>`).join('');
+      if (ex.length) editor.value = ex[0].code;
+    });
+  }
+}
+const conLog = (text, cls = '') => { const c = $('#console'); const d = document.createElement('div'); if (cls) d.className = cls; d.textContent = text; c.appendChild(d); c.scrollTop = c.scrollHeight; };
+const pStatus = (html) => { $('#px-status').innerHTML = html; };
+const pVars = (vars) => { $('#px-vars').innerHTML = Object.entries(vars || {}).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(JSON.stringify(v))}</td></tr>`).join('') || '<tr><td class="muted">—</td></tr>'; };
+const pButtons = (running) => { $('#px-run').disabled = running; $('#px-stop').disabled = !running; $('#px-pause').disabled = !running; editor.readOnly = running; };
+
+async function runProgram({ stepFirst = false } = {}) {
+  if (S.prog && S.prog.running) return;
+  if (S.playing) return toast('Hay un movimiento en curso.', 'bad');
+  if (!S.valid) return toast('El robot no es válido: corrige la estructura.', 'bad');
+  const P = S.prog = { running: true, abort: false, halt: $('#px-stepmode').checked || stepFirst, release: null };
+  $('#console').innerHTML = ''; editor.setErrorLine(null); editor.setActiveLine(null); pVars({}); view.clearMarks();
+  pButtons(true); pStatus('Calculando el programa…');
+  let res;
+  try { res = await post('/api/robot/program', { robot: S.robot, code: editor.value, q0: S.q }); } catch (e) { conLog('Error del servidor: ' + e.message, 'err'); P.running = false; pButtons(false); return; }
+  if (res.ok === false) { conLog(res.message, 'err'); P.running = false; pButtons(false); return; }
+  const motions = res.events.filter((e) => e.type === 'motion');
+  S.rec = buildRec(motions); S.plots.forEach((p) => p.set(S.rec));
+  const release = () => new Promise((r) => { P.release = r; });
+  const btn = $('#px-pause');
+  for (const ev of res.events) {
+    if (P.abort) break;
+    if (ev.type === 'line') {
+      editor.setActiveLine(ev.line); pVars(ev.vars);
+      if (P.halt) { pStatus(`Pausado antes de la línea ${ev.line}. Pulsa ⏭ Paso o ▶ Reanudar.`); btn.textContent = '▶ Reanudar'; await release(); btn.textContent = '⏸ Pausa'; if (P.abort) break; }
+      pStatus(`Ejecutando línea <b>${ev.line}</b>`);
+    } else if (ev.type === 'motion') {
+      pStatus(`Línea <b>${ev.line}</b>: <code>${esc(ev.label)}</code> · ${fmt(ev.duration, 2)} s${ev.meta.warnings && ev.meta.warnings.length ? ' ⚠ ' + esc(ev.meta.warnings.join(' ')) : ''}`);
+      const why = await playTimeline(ev, { t0: ev.t_start, rate: () => Number($('#px-rate').value) / 100 });
+      if (why === 'cancelled') break;
+      S.q = ev.q.at(-1).slice();
+    } else if (ev.type === 'print') conLog(ev.text);
+    else if (ev.type === 'mark') { view.addMark(ev.p, ev.label); conLog(`marca «${ev.label}» en (${ev.p.map((v) => fmt(v)).join(', ')})`, 'ok'); }
+    else if (ev.type === 'error') {
+      editor.setErrorLine(ev.line); conLog(`Línea ${ev.line} · ${STATUS_TEXT[ev.category] || ev.category}: ${ev.message}`, 'err');
+      (ev.violations || []).forEach((v) => conLog(`  restricción incumplida: ${v.joint} = ${fmt(v.value, 4)} fuera de [${fmt(v.lower, 3)}, ${fmt(v.upper, 3)}]`, 'err'));
+      toast(`Línea ${ev.line}: ${ev.message}`, 'bad');
+    } else if (ev.type === 'end') pVars(ev.vars);
+  }
+  const aborted = P.abort;
+  P.running = false; S.playing = false; pButtons(false); btn.textContent = '⏸ Pausa';
+  if (!aborted) { S.q = res.final_q.slice(); editor.setActiveLine(null); pStatus(res.ok ? `Programa terminado · ${fmt(res.total_time, 1)} s simulados · ${res.n_motions} movimientos` : '<span class="badge limits">El programa terminó con un error (ver salida)</span>'); }
+  else pStatus('Programa detenido.');
+  await refresh(false);
+}
+function pauseResume() {
+  const P = S.prog; if (!P || !P.running) return;
+  const btn = $('#px-pause');
+  if (!P.halt) { P.halt = true; if (S.play) S.play.paused = true; btn.textContent = '▶ Reanudar'; pStatus('Pausado…'); }
+  else { P.halt = $('#px-stepmode').checked; if (S.play) S.play.paused = false; btn.textContent = '⏸ Pausa'; P.release && P.release(); }
+}
+function stepOnce() { const P = S.prog; if (!P || !P.running) return runProgram({ stepFirst: true }); if (S.play) S.play.paused = false; P.halt = true; P.release && P.release(); }
+function stopProgram() { const P = S.prog; if (!P || !P.running) return; P.abort = true; if (S.play) S.play.cancel(); P.release && P.release(); }
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  try {
+    if (b.id === 'mv-run') return void (await runMotion());
+    if (b.id === 'mv-stop') { if (S.play) S.play.cancel(); return; }
+    if (b.id === 'mv-home') { if (S.playing) return; S.q = []; return void (await refresh(true)); }
+    if (b.id === 'px-run') return void (await runProgram());
+    if (b.id === 'px-pause') return pauseResume();
+    if (b.id === 'px-step') return void (await stepOnce());
+    if (b.id === 'px-stop') return stopProgram();
+    if (b.id === 'px-load') { const ex = S.examples[Number($('#px-select').value)]; if (ex) { editor.value = ex.code; } return; }
+  } catch (err) { toast(String(err.message || err), 'bad'); }
+});
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'mv-kind') { S.mv.kind = e.target.value; renderMotion(); }
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'mv-speed') $('#mv-speed-out').textContent = e.target.value + ' %';
+  if (e.target.id === 'px-rate') $('#px-rate-out').textContent = '×' + (Number(e.target.value) / 100);
+});
+S.plots = [];
+window.addEventListener('resize', () => (S.plots || []).forEach((p) => p.all.forEach((x) => x.draw())));

@@ -253,6 +253,7 @@ class Chain:
         q = np.clip(q, lo, hi)
         err = np.inf
         it = 0
+        history: list[float] = []
         for it in range(max_iter + 1):
             T = self.forward(q)
             e = target - T[:3, 3]
@@ -269,6 +270,9 @@ class Chain:
                 break
             if it == max_iter:
                 break
+            history.append(err)
+            if len(history) > 12 and history[-13] - err < 1e-9 * max(1.0, history[-13]):
+                break  # stalled in a local minimum (typical for unreachable targets)
             J = self.jacobian(q)
             if target_rotation is not None:
                 J = np.vstack([J[:3], orientation_weight * J[3:]])

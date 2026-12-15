@@ -26,6 +26,7 @@ import math
 import sys
 import time
 import traceback
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -161,7 +162,7 @@ class ProgramArm:
 
 
 class Recorder:
-    def __init__(self, arm: Arm) -> None:
+    def __init__(self, arm: Any) -> None:
         self.arm = arm
         self.events: list[dict[str, Any]] = []
         self.line = 0
@@ -220,20 +221,31 @@ def _snapshot(ns: dict[str, Any], hidden: set[str]) -> dict[str, Any]:
     return out
 
 
-def run_program(
+def safe_namespace(rec: Recorder) -> dict[str, Any]:
+    """Restricted ``__builtins__`` + ``print`` bound to the recorder (shared by all runners)."""
+
+    def _print(*args, **kw):
+        rec.event({"type": "print", "text": " ".join(str(a) for a in args)[:500]})
+
+    safe = {n: getattr(builtins, n) for n in _SAFE_BUILTINS if hasattr(builtins, n)}
+    safe.update(print=_print, __import__=_restricted_import, __name__="__programa__")
+    return {"__builtins__": safe, "__name__": "__programa__"}
+
+
+def execute_traced(
     code: str,
-    kin: ArmKinematics,
-    dyn: ArmDynamics,
-    cfg: SimConfig,
-    q0: list[float] | None = None,
+    rec: Recorder,
+    ns: dict[str, Any],
+    final_q: Callable[[], list[float]],
+    error_types: tuple[type[BaseException], ...] = (TargetError,),
 ) -> dict[str, Any]:
-    """Execute ``code`` and return ``{"events": [...], "ok": bool, ...}``."""
-    arm = Arm(kin, dyn, cfg, VirtualDriver(cfg, q0))
-    rec = Recorder(arm)
-    parr = ProgramArm(arm, rec)
+    """Compile and run ``code`` in ``ns`` line by line, recording events into ``rec``.
+
+    ``error_types`` are the *expected* motion errors (carry ``category`` and ``info``);
+    anything else a program raises is reported as a Python error. Resource limits apply.
+    """
     started = time.monotonic()
     steps = 0
-
     try:
         compiled = compile(code, PROGRAM_FILE, "exec")
     except SyntaxError as exc:
@@ -247,30 +259,9 @@ def run_program(
                     "message": f"Error de sintaxis: {exc.msg}",
                 }
             ],
-            "final_q": arm.q.tolist(),
+            "final_q": final_q(),
             "total_time": 0.0,
         }
-
-    def _print(*args, **kw):
-        rec.event({"type": "print", "text": " ".join(str(a) for a in args)[:500]})
-
-    safe = {n: getattr(builtins, n) for n in _SAFE_BUILTINS if hasattr(builtins, n)}
-    safe.update(print=_print, __import__=_restricted_import, __name__="__programa__")
-    ns: dict[str, Any] = {
-        "__builtins__": safe,
-        "__name__": "__programa__",
-        "arm": parr,
-        "kin": kin,
-        "dyn": dyn,
-        "np": np,
-        "math": math,
-        "rmc": rmc,
-        "TargetError": TargetError,
-        "REACHABLE": targets.REACHABLE,
-        "UNREACHABLE": targets.UNREACHABLE,
-        "LIMITS": targets.LIMITS,
-        "SINGULAR": targets.SINGULAR,
-    }
     hidden = set(ns)
 
     def tracer(frame, event, arg):
@@ -304,15 +295,16 @@ def run_program(
     sys.settrace(tracer)
     try:
         exec(compiled, ns)  # noqa: S102 - local teaching tool, see module docstring
-    except TargetError as exc:
+    except error_types as exc:
         ok = False
+        info = getattr(exc, "info", None)
         rec.event(
             {
                 "type": "error",
-                "category": exc.category,
+                "category": getattr(exc, "category", "python"),
                 "message": str(exc),
                 "line": _user_line(exc) or rec.line,
-                "violations": exc.info.get("violations", []) if isinstance(exc.info, dict) else [],
+                "violations": info.get("violations", []) if isinstance(info, dict) else [],
             }
         )
     except ProgramStopError as exc:
@@ -334,11 +326,40 @@ def run_program(
     return {
         "ok": ok,
         "events": rec.events,
-        "final_q": arm.q.tolist(),
+        "final_q": final_q(),
         "total_time": rec.t,
         "truncated": rec.truncated,
         "n_motions": rec.n_motions,
     }
+
+
+def run_program(
+    code: str,
+    kin: ArmKinematics,
+    dyn: ArmDynamics,
+    cfg: SimConfig,
+    q0: list[float] | None = None,
+) -> dict[str, Any]:
+    """Execute ``code`` and return ``{"events": [...], "ok": bool, ...}``."""
+    arm = Arm(kin, dyn, cfg, VirtualDriver(cfg, q0))
+    rec = Recorder(arm)
+    ns = safe_namespace(rec)
+    ns.update(
+        {
+            "arm": ProgramArm(arm, rec),
+            "kin": kin,
+            "dyn": dyn,
+            "np": np,
+            "math": math,
+            "rmc": rmc,
+            "TargetError": TargetError,
+            "REACHABLE": targets.REACHABLE,
+            "UNREACHABLE": targets.UNREACHABLE,
+            "LIMITS": targets.LIMITS,
+            "SINGULAR": targets.SINGULAR,
+        }
+    )
+    return execute_traced(code, rec, ns, lambda: arm.q.tolist(), (TargetError,))
 
 
 def _user_line(exc: BaseException) -> int | None:

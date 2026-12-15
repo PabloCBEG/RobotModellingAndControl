@@ -136,6 +136,21 @@ await page.click('#tabs button[data-tab=kin]'); await settle();
 const ms = await B(async () => { const t0 = performance.now(); for (let i = 0; i < 25; i++) { window.__builder.S.q[0] = i * 0.05; await window.__builder.refresh(false); } return (performance.now() - t0) / 25; });
 check('pose update round trip < 150 ms', ms < 150, ms.toFixed(1) + ' ms');
 
+// 11. generic motion + programming with synchronized plots
+await page.click('#tabs button[data-tab=library]'); await page.click('button[data-tpl="scara"]'); await settle();
+await page.click('#tabs button[data-tab=motion]'); await settle();
+await page.fill('#mv-t0', '0.5'); await page.fill('#mv-t1', '0.4');
+await B(() => window.__builder.runMotion()); await settle();
+check('motion: plots are drawn for q, qd, p', await B(() => document.querySelectorAll('#plots-motion canvas').length >= 3));
+check('motion: after playback the viewer sits on the planned end pose', await B(() => Math.abs(window.__builder.S.q[0] - 0.5) < 1e-3));
+await page.fill('#mv-t0', '9');
+await B(() => window.__builder.runMotion()); await settle();
+check('motion: out-of-limits plan is rejected with a message', await B(() => /fuera|límite|limit/i.test(document.querySelector('#mv-info').textContent)), await B(() => document.querySelector('#mv-info').textContent));
+await page.click('#tabs button[data-tab=prog]'); await settle(); await page.waitForTimeout(500);
+await B(() => window.__builder.runProgram()); await page.waitForTimeout(2500);
+check('program: generic example runs on SCARA', await B(() => /terminado/i.test(document.querySelector('#px-status').textContent)), await B(() => document.querySelector('#px-status').textContent));
+check('program: console shows output and plots exist', await B(() => document.querySelector('#console').textContent.length > 0 && document.querySelectorAll('#plots-prog canvas').length >= 3));
+
 check('no console / page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 console.log(JSON.stringify(results));
 await browser.close();

@@ -123,13 +123,30 @@ apariencia (colores de cuerpo/acento, color por enlace) se guarda en `appearance
 
 El RRP original sigue pasando toda su batería (`tests/test_*`, `tests/test_rmcsim_*`, `tests/web/e2e.mjs`).
 
+## 8b. Movimiento y programación sobre cualquier robot
+
+* `rmc.robot.motion.RobotPlanner` genera `Timeline` (t, q, q̇, q̈, p, matrices de cada eslabón, y τ si procede) para movimientos
+  articulares, a un punto (IK, interpolación articular) y en **recta cartesiana** (perfil quíntico, IK con arranque en caliente).
+  Un plan inválido se **rechaza** con categoría `limits | no_convergence | singular | request`; nunca se recorta.
+* Velocidades: si `vmax` está definido se usa; si no, un ritmo de demostración (R/H 1 rad/s, P 0,25 m/s) y el resultado lo
+  declara en `meta.speed_basis = "demo"`. Es una decisión de planificación, no un dato del robot.
+* τ(t) es la **dinámica inversa de la trayectoria de referencia** y solo se calcula con datos físicos completos
+  (`tau_status`: `calculado | no_disponible`). No es una simulación en lazo cerrado.
+* q̇ y q̈ de las rectas cartesianas salen de `np.gradient` sobre las muestras (no analíticos).
+* `rmcsim.robotprogram` ejecuta programas del alumno con la misma API para cualquier robot (`arm.dof`, `arm.limits`,
+  `arm.move_j/move_to/move_l`, `arm.ik`, `arm.check`, `arm.well_conditioned()`, `kin`, `dyn`) con el mismo sandbox del simulador RRP.
+  `dyn` falla con un mensaje claro si faltan masas/inercias. Ejemplos en `src/rmcsim/examples_generic/`.
+* Endpoints: `POST /api/robot/move`, `POST /api/robot/program`, `GET /api/robot/examples`.
+* Interfaz: pestañas **Movimiento** y **Programación** (ejecutar, pausa, paso, detener, variables, salida, marcas 3D) con
+  gráficas q(t), q̇(t), p(t), τ(t) y cursor sincronizado con el visor.
+
 ## 9. Qué está hecho y qué falta
 
 | Prioridad | Hecho | Parcial / limitado | Pendiente |
 |---|---|---|---|
 | **P0** | Auditoría, arquitectura genérica, modelo configurable, constructor serial, R/P/F, enlaces parametrizables, visor dual, RRP conservado | La geometría "funcional" es la cinemática; la visual son primitivas, no CAD | — |
 | **P1** | Helicoidal; compuestas C/S/plana (expandidas); biblioteca local; FK/IK/Jacobiano genéricos; marcos del mundo y por enlace; espacio de trabajo; parámetros físicos + estimador explícito; RNEA genérico | Marcos *relativos* entre enlaces no se muestran; IK solo numérica; biblioteca solo en el navegador | Importar GLTF/CAD |
-| **P2** | JSON/URDF (subconjunto); comparación básica; indicadores honestos de disponibilidad | Actuadores/fricción/cargas: se guardan pero **no** entran en la dinámica | **Programación universal** (el editor y los retos siguen siendo del RRP), autocompletado/ayuda contextual, trayectorias y gráficas sincronizadas sobre robots genéricos, mapa de singularidades, errores de orientación, análisis dinámico completo (energía, par vs trayectoria) |
+| **P2** | JSON/URDF (subconjunto); comparación básica; indicadores honestos de disponibilidad | Actuadores/fricción/cargas: se guardan pero **no** entran en la dinámica | Retos y autocompletado/ayuda contextual sobre robots genéricos (la programación, las trayectorias y las gráficas ya son genéricas, §8b), mapa de singularidades, errores de orientación, análisis dinámico completo (energía, par vs trayectoria) |
 | **P3** | — | El esquema ya permite `parent/child` en árbol | Robots paralelos, programación visual, control avanzado, integraciones |
 
 Limitaciones a tener presentes: el modo comercial es procedimental (cilindros/cajas con PBR), no carcasas de catálogo;
