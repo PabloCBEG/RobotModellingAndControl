@@ -109,7 +109,8 @@ def simulate_open_loop(
         q, qd = x[:3], x[3:]
         return np.concatenate([qd, plant.forward_dynamics(q, qd, torque(t, q, qd))])
 
-    t, X = _integrate(rhs, x0, t_final, np.linspace(0.0, t_final, n_samples), settings)
+    t_eval = np.linspace(0.0, t_final, n_samples, dtype=np.float64)
+    t, X = _integrate(rhs, x0, t_final, t_eval, settings)
     q, qd = X[:, :3], X[:, 3:]
     tau = np.array([torque(ti, qi, qdi) for ti, qi, qdi in zip(t, q, qd, strict=True)])
     qdd = np.array([plant.forward_dynamics(*a) for a in zip(q, qd, tau, strict=True)])
@@ -154,7 +155,8 @@ def simulate_closed_loop(
         zdot = controller.state_derivative(q, qd, ref[0], ref[1], z)
         return np.concatenate([qd, plant.forward_dynamics(q, qd, tau), zdot])
 
-    t, X = _integrate(rhs, x0, t_final, np.linspace(0.0, t_final, n_samples), settings)
+    t_eval = np.linspace(0.0, t_final, n_samples, dtype=np.float64)
+    t, X = _integrate(rhs, x0, t_final, t_eval, settings)
     taus, q_ref, qd_ref, qdd = [], [], [], []
     for ti, xi in zip(t, X, strict=True):
         tau, ref = command(ti, xi)
