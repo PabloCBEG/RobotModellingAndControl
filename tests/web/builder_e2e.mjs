@@ -151,6 +151,31 @@ await B(() => window.__builder.runProgram()); await page.waitForTimeout(2500);
 check('program: generic example runs on SCARA', await B(() => /terminado/i.test(document.querySelector('#px-status').textContent)), await B(() => document.querySelector('#px-status').textContent));
 check('program: console shows output and plots exist', await B(() => document.querySelector('#console').textContent.length > 0 && document.querySelectorAll('#plots-prog canvas').length >= 3));
 
+// 12. industrial appearance: purely visual, per template
+{
+  const worlds = () => B(() => window.__builder.view.linkGroups.map((g) => { g.updateWorldMatrix(true, false); return g.matrixWorld.toArray(); }));
+  await page.click('#tabs button[data-tab=library]');
+  let worst = 0, visibleOk = true;
+  for (const tpl of ['rrp', 'scara', 'cylindrical', 'articulated6', 'cartesian']) {
+    await page.click(`button[data-tpl="${tpl}"]`); await settle();
+    const w0 = await worlds();
+    await page.click('#style-switch button[data-style=industrial]'); await settle();
+    const w1 = await worlds();
+    worst = Math.max(worst, ...w0.flatMap((m, i) => m.map((v, j) => Math.abs(v - w1[i][j]))));
+    visibleOk = visibleOk && await B(() => { let ind = 0, other = 0; window.__builder.view.robotRoot.traverse((o) => { if (o.userData.style === 'industrial' && o.visible) ind++; if ((o.userData.style === 'commercial' || o.userData.style === 'classic') && o.visible) other++; }); return ind > 0 && other === 0; });
+    await page.click('#style-switch button[data-style=commercial]'); await settle();
+    await page.click('#tabs button[data-tab=library]');
+  }
+  check('industrial appearance: link frames identical for 5 templates', worst === 0, worst);
+  check('industrial appearance: only industrial parts visible while selected', visibleOk);
+  await page.click('#style-switch button[data-style=industrial]'); await settle();
+  for (const pal of ['white', 'fanuc', 'kuka']) { await page.selectOption('#style-palette', pal); await settle(); }
+  check('industrial palette switch rebuilds without errors', await B(() => window.__builder.view.palette === 'kuka'));
+  check('palette selector appears only for the industrial look', await B(() => !document.querySelector('#style-palette').hidden));
+  await page.click('#style-switch button[data-style=commercial]'); await settle();
+  check('palette selector hidden for other looks', await B(() => document.querySelector('#style-palette').hidden));
+}
+
 check('no console / page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 console.log(JSON.stringify(results));
 await browser.close();

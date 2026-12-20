@@ -68,7 +68,7 @@ src/rmcsim/         simulator (this is the part built for the 3D app)
   server.py           stdlib ThreadingHTTPServer: JSON API + static files; local-only (Host/Origin checks)
   examples/*.py       student example programs (first line `# Title`)
   web/                front end, no build step: index.html (RRP simulator), builder.html (generic builder),
-                      css/, js/{app,scene3d,kin,player,editor,api}.js, js/{builder,robot3d,plots}.js,
+                      css/, js/{app,scene3d,kin,player,editor,api}.js, js/{builder,robot3d,plots,industrial}.js,
                       vendor/three (three.js r187 + OrbitControls, MIT)
 tests/              pytest: test_* for rmc (81) and test_rmcsim_* (58), tests/web/e2e.mjs (Playwright)
 docs/               AUDIT, ARCHITECTURE, MODEL, VALIDATION (rmc); SIMULADOR, GUIA_PROFESOR (rmcsim)
@@ -101,6 +101,13 @@ returned 4×4 matrices with `js/robot3d.js` (two interchangeable appearances, *c
 same frame groups). No kinematics in JS. Structural edits go through `rmc.robot.ops` (always valid); free edits are checked by
 `Robot.validate()` and an invalid robot is never analysed. The RRP simulator above is unchanged; `rmc.robot.rrp_reference()` rebuilds
 the same arm from the repo's DH table/parameters and tests prove FK, Jacobian and RNEA equal `ArmKinematics`/`ArmDynamics`.
+
+### Industrial skin (visual only)
+
+`js/industrial.js` builds painted housings, joint drums, slide units, base plate and hardware from the SAME geometry the original
+skin uses; `scene3d.js` (`ArmScene.setSkin`, RRP simulator) and `robot3d.js` (`RobotView.setStyle('industrial')` + `setPalette`,
+generic builder) hang it from the existing frame groups. It must never compute or alter a transform: e2e tests assert identical
+frame matrices, q and tcp across skins.
 
 ## 5. Invariants that tests enforce — keep them true
 

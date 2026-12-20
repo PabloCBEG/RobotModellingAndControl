@@ -140,6 +140,25 @@ El RRP original sigue pasando toda su batería (`tests/test_*`, `tests/test_rmcs
 * Interfaz: pestañas **Movimiento** y **Programación** (ejecutar, pausa, paso, detener, variables, salida, marcas 3D) con
   gráficas q(t), q̇(t), p(t), τ(t) y cursor sincronizado con el visor.
 
+## Acabado «Industrial»
+
+Variante visual inspirada en robots industriales comerciales (KUKA, ABB, FANUC). Es una **capa independiente**
+(`web/js/industrial.js`): cuelga de los mismos grupos de marcos que el acabado original, se construye con la misma
+geometría (extremos de cada segmento, radios, ejes y recorrido de cada articulación) y **no calcula cinemática**.
+Alternar entre «Original» e «Industrial» no cambia ninguna matriz, ni `q`, ni límites, ni movimiento; las pruebas de
+navegador lo comprueban (diferencia exacta 0 en los marcos).
+
+* Carcasas de dos tapas con línea de unión, collarines oscuros, panel de mantenimiento atornillado y rejillas de ventilación.
+* Articulaciones de giro con tambor, tapas pintadas con círculo de tornillos y tapa central, juntas, y motorreductor lateral.
+* Eje prismático con camisa pintada, vástago cromado y fuelle de goma sobre el recorrido.
+* Base con placa de anclaje atornillada y pedestal con brida; brida de herramienta en el extremo.
+* Tres paletas: **naranja KUKA**, **blanco técnico** (acento naranja) y **amarillo / negro**.
+* Iluminación de estudio, sombras y reflejos solo mientras está activo. El modo Original queda tal cual.
+
+Dónde: simulador RRP (barra superior: Original / Industrial + selector de color) y constructor de robots
+(tercer botón «Industrial»; sirve para cualquier robot generado). La elección se recuerda en el navegador.
+Límite honesto: es geometría procedural (cilindros, tapas, tornillos); no hay modelos CAD de ningún fabricante.
+
 ## 9. Qué está hecho y qué falta
 
 | Prioridad | Hecho | Parcial / limitado | Pendiente |
