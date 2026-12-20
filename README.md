@@ -136,3 +136,9 @@ comando del flujo. No está firmado: Windows SmartScreen y macOS Gatekeeper pedi
 dentro de un Web Worker. No hay servidor que ejecute código ajeno: el programa del alumno corre en su propio
 navegador. La primera carga descarga unos 30 MB de Python/numpy/scipy desde jsDelivr (después queda en caché).
 `vercel.json` ya apunta a ese build (`outputDirectory: dist`). Prueba local: `python -m http.server -d dist 8000`.
+
+## Acabado industrial
+
+Botón «Industrial» (simulador y constructor): el mismo brazo con carcasas, juntas, tornillería y paneles al estilo de los
+robots industriales comerciales, en naranja KUKA, blanco técnico o amarillo/negro. Solo cambia el aspecto, nunca la cinemática.
+Detalles en `docs/ROBOT_BUILDER.md`.

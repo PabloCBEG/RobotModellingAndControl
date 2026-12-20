@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { textSprite } from './scene3d.js';
+import * as IND from './industrial.js';
 
 const m4 = (a) => new THREE.Matrix4().set(...a); // row-major, as sent by the server
 const Y = new THREE.Vector3(0, 1, 0);
@@ -20,27 +21,13 @@ function cylinderBetween(a, b, r, mat) {
   return m;
 }
 
-function studioEnvironment(renderer) {
-  const env = new THREE.Scene();
-  env.add(new THREE.Mesh(new THREE.BoxGeometry(14, 14, 14), new THREE.MeshBasicMaterial({ color: 0x9aa7b4, side: THREE.BackSide })));
-  const panel = (x, y, z, w, h, color, rx, ry) => {
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
-    p.position.set(x, y, z); p.rotation.set(rx, ry, 0); env.add(p);
-  };
-  panel(0, 0, 6.8, 9, 9, 0xffffff, 0, 0);               // overhead softbox (z up)
-  panel(6.5, -2, 3, 5, 3, 0xfff4e0, 0, Math.PI / 2);     // warm key
-  panel(-6.5, 3, 2, 5, 3, 0xdfeaff, 0, Math.PI / 2);     // cool fill
-  panel(0, 6.5, 2, 8, 2, 0xffffff, Math.PI / 2, 0);      // rim strip
-  const pm = new THREE.PMREMGenerator(renderer);
-  const tex = pm.fromScene(env, 0.03).texture;
-  pm.dispose();
-  return tex;
-}
+const studioEnvironment = IND.studioEnvironment;
 
 export class RobotView {
   constructor(container) {
     this.container = container;
     this.style = 'commercial';
+    this.palette = IND.DEFAULT_PALETTE;
     this.opts = { frames: false, axes: true, labels: false };
     this.dirty = true;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -104,23 +91,27 @@ export class RobotView {
   // ---- appearance ---------------------------------------------------------------------
   setStyle(style) {
     this.style = style;
-    const commercial = style === 'commercial';
-    this.scene.environment = commercial ? this.envTexture : null;
-    this.scene.background = new THREE.Color(commercial ? 0xdfe6ec : 0xf4f6f8);
-    this.hemi.intensity = commercial ? 0.5 : 1.1;
-    this.sun.intensity = commercial ? 1.8 : 1.0;
-    this.sun.castShadow = commercial;
-    this.floor.visible = commercial;
-    this.renderer.toneMapping = commercial ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    const rich = style === 'commercial' || style === 'industrial'; // physically based looks
+    this.scene.environment = rich ? this.envTexture : null;
+    this.scene.background = new THREE.Color(rich ? 0xdfe6ec : 0xf4f6f8);
+    this.hemi.intensity = rich ? 0.5 : 1.1;
+    this.sun.intensity = rich ? 1.8 : 1.0;
+    this.sun.castShadow = rich;
+    this.floor.visible = rich;
+    this.renderer.toneMapping = rich ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
     this.renderer.shadowMap.needsUpdate = true;
     this._applyVisibility();
     this.requestRender();
   }
+  /** Industrial colour scheme ('kuka' | 'white' | 'fanuc'); rebuilds only the visual layer. */
+  setPalette(key) {
+    this.palette = key;
+    if (this.lastA) this.setModel(this.lastA);
+  }
   setOption(key, value) { this.opts[key] = value; this._applyVisibility(); this.requestRender(); }
   _applyVisibility() {
-    const commercial = this.style === 'commercial';
     this.robotRoot.traverse((o) => {
-      if (o.userData.style) o.visible = o.userData.style === (commercial ? 'commercial' : 'classic');
+      if (o.userData.style) o.visible = o.userData.style === this.style;
       if (o.userData.overlay === 'frames') o.visible = this.opts.frames;
       if (o.userData.overlay === 'axes') o.visible = this.opts.axes;
       if (o.userData.overlay === 'labels') o.visible = this.opts.labels;
@@ -130,6 +121,7 @@ export class RobotView {
   // ---- model -----------------------------------------------------------------------------
   /** Rebuild all geometry from an analysis (structure/visual change). */
   setModel(a) {
+    this.lastA = a;
     this.robotRoot.clear();
     this.linkGroups = []; this.jointGroups = []; this.limitObjs = [];
     this.appearance = a.appearance || {};
@@ -145,6 +137,10 @@ export class RobotView {
       group.add(c, k);
     };
 
+    const ind = (group, part) => { part.userData.style = 'industrial'; IND.enableShadows(part); group.add(part); };
+    const linkR = {}; // radius of each link's housing, used to size the joint units
+    const vis = a.links.map((l) => l.visual === null ? !!(l.auto_to && Math.hypot(...l.auto_to) > 1e-6) : l.visual.length > 0);
+    const lastVisual = vis.lastIndexOf(true);
     a.links.forEach((lk, k) => {
       const g = new THREE.Group();
       g.matrixAutoUpdate = false; g.matrix.copy(m4(lk.T)); g.userData.link = lk.id;
@@ -185,6 +181,27 @@ export class RobotView {
           return holder;
         }));
       }
+      { // ---- industrial variant of this link (visual layer only)
+        const M = IND.makeMaterials(this.palette), part = new THREE.Group(); let rad = 0.05;
+        const tip = (k === lastVisual);
+        if (prims === null) {
+          if (lk.auto_to && Math.hypot(...lk.auto_to) > 1e-6) part.add(IND.housing([0, 0, 0], lk.auto_to, 0.05, M, { tool: tip ? 1 : 0 }));
+        } else {
+          prims.forEach((v, idx) => {
+            const holder = new THREE.Group(); holder.matrixAutoUpdate = false; holder.matrix.copy(m4(v.matrix));
+            if (v.shape === 'cylinder') {
+              const [len, ro] = v.size, r = (k === 0 && ro < 0.08) ? ro * 1.8 : ro; rad = Math.max(rad, r);
+              const base = new THREE.Vector3(0, 0, 0), top = new THREE.Vector3(0, 0, len / 2).applyMatrix4(holder.matrix), bot = new THREE.Vector3(0, 0, -len / 2).applyMatrix4(holder.matrix);
+              const farSign = top.distanceTo(base) >= bot.distanceTo(base) ? 1 : -1; // free end = the one far from the link frame
+              holder.add(IND.housing([0, 0, -len / 2], [0, 0, len / 2], r, M, { flangeStart: k === 0, tool: tip && idx === prims.length - 1 && k !== 0 ? farSign : 0, hint: new THREE.Vector3(1, 0, 0) }));
+            } else if (v.shape === 'box') holder.add(k === 0 ? IND.basePlate(...v.size, M) : IND.plainBox(v.size, M));
+            else holder.add(IND.ball(v.size[0], M));
+            part.add(holder);
+          });
+        }
+        linkR[lk.id] = rad;
+        ind(g, part);
+      }
       // frame triad + label (overlays; the server's matrix, not computed here)
       const ax = new THREE.AxesHelper(k === a.links.length - 1 ? 0.25 : 0.16);
       ax.material.depthTest = false; ax.renderOrder = 4; ax.userData.overlay = 'frames';
@@ -204,6 +221,12 @@ export class RobotView {
       // axis_local comes from the model, so the hub lies exactly on the joint axis
       const local = new THREE.Vector3(...(j.axis_local || [0, 0, 1])).normalize();
       const q = new THREE.Quaternion().setFromUnitVectors(Z, local);
+      { // industrial joint unit (visual layer only; axis and travel come from the model)
+        const M = IND.makeMaterials(this.palette), r = Math.max(linkR[j.parent] || 0.05, linkR[j.child] || 0.05, 0.05);
+        const hint = new THREE.Vector3(1, 0, 0);
+        if (j.type === 'P') ind(g, IND.slideUnit([0, 0, 0], j.axis_local || [0, 0, 1], j.lower ?? -0.25, j.upper ?? 0.25, r, M, { hint }));
+        else if (j.type !== 'F') ind(g, IND.jointDrum([0, 0, 0], j.axis_local || [0, 0, 1], r, r * 1.6, M, { hint }));
+      }
       if (j.type === 'F') {
         both(g, (commercial) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), commercial ? pbr(0x55606b) : flat(col)); return m; });
       } else {

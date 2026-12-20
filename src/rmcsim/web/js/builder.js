@@ -474,7 +474,22 @@ $('#style-switch').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   document.querySelectorAll('#style-switch button').forEach((x) => x.classList.toggle('on', x === b));
   view.setStyle(b.dataset.style);
+  $('#style-palette').hidden = b.dataset.style !== 'industrial';
+  try { localStorage.setItem('rmc.style', JSON.stringify({ style: b.dataset.style, pal: $('#style-palette').value })); } catch { /* private mode */ }
 });
+$('#style-palette').addEventListener('change', (e) => {
+  view.setPalette(e.target.value);
+  try { localStorage.setItem('rmc.style', JSON.stringify({ style: 'industrial', pal: e.target.value })); } catch { /* private mode */ }
+});
+try { // restore the last chosen look (visual preference only)
+  const sv = JSON.parse(localStorage.getItem('rmc.style') || 'null');
+  if (sv && sv.style === 'industrial') {
+    $('#style-palette').value = sv.pal || 'kuka'; $('#style-palette').hidden = false;
+    view.palette = $('#style-palette').value;
+    document.querySelectorAll('#style-switch button').forEach((x) => x.classList.toggle('on', x.dataset.style === 'industrial'));
+    view.setStyle('industrial');
+  }
+} catch { /* ignore */ }
 $('#chk-frames').addEventListener('change', (e) => view.setOption('frames', e.target.checked));
 $('#chk-axes').addEventListener('change', (e) => view.setOption('axes', e.target.checked));
 $('#chk-labels').addEventListener('change', (e) => view.setOption('labels', e.target.checked));

@@ -422,6 +422,16 @@ async function boot() {
 
   // toolbar
   $$('#mode-switch button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  const applySkin = (skin, pal) => {
+    $$('#skin-switch button').forEach((x) => x.classList.toggle('on', x.dataset.skin === skin));
+    $('#skin-palette').hidden = skin !== 'industrial'; $('#skin-palette').value = pal;
+    scene.setSkin(skin, pal);
+    try { localStorage.setItem('rmc.skin', JSON.stringify({ skin, pal })); } catch { /* private mode */ }
+  };
+  $$('#skin-switch button').forEach((b) => b.addEventListener('click', () => applySkin(b.dataset.skin, $('#skin-palette').value)));
+  $('#skin-palette').addEventListener('change', () => applySkin('industrial', $('#skin-palette').value));
+  try { const sv = JSON.parse(localStorage.getItem('rmc.skin') || 'null'); if (sv && sv.skin === 'industrial') applySkin('industrial', sv.pal || 'kuka'); } catch { /* ignore */ }
+  window.__skin = applySkin;
   $$('#cam-switch button').forEach((b) => b.addEventListener('click', () => { $$('#cam-switch button').forEach((x) => x.classList.toggle('on', x === b)); scene.setOrthographic(b.dataset.cam === 'ortho'); }));
   $$('#view-switch button').forEach((b) => b.addEventListener('click', () => scene.setView(b.dataset.view)));
   $('#btn-reset-view').addEventListener('click', () => scene.resetView());

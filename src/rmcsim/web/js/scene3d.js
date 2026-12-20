@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { jointTransform } from './kin.js';
+import * as IND from './industrial.js';
 
 const m4 = (a) => new THREE.Matrix4().set(...a); // row-major input
 const Y = new THREE.Vector3(0, 1, 0);
@@ -47,7 +48,7 @@ export function buildArm(model, { ghost = false } = {}) {
     g.matrixAutoUpdate = false;
     G[G.length - 1].add(g); G.push(g);
   });
-  const meshes = []; // {mesh, joint}
+  let meshes = []; // {mesh, joint[, industrial]}
   const mat = (color, extra = {}) => ghost
     ? new THREE.MeshBasicMaterial({ color: 0x1abc9c, transparent: true, opacity: 0.28, depthWrite: false })
     : new THREE.MeshStandardMaterial({ color, metalness: 0.25, roughness: 0.55, ...extra });
@@ -90,7 +91,55 @@ export function buildArm(model, { ghost = false } = {}) {
     });
   };
   const tcpWorld = () => new THREE.Vector3().setFromMatrixPosition(G[3].matrixWorld);
-  return { root, G, meshes, setQ, setSelected, tcpWorld };
+
+  // ---- optional "Industrial" skin: a visual layer hung from the same frame groups ----------------------
+  let holders = [];
+  const clearSkin = () => { holders.forEach((h) => h.parent && h.parent.remove(h)); holders = []; meshes = meshes.filter((m) => !m.industrial); };
+  const setSkin = (skin, palette = IND.DEFAULT_PALETTE) => {
+    if (ghost) return;
+    clearSkin();
+    const industrial = skin === 'industrial';
+    meshes.forEach((m) => { m.mesh.visible = !industrial; });
+    if (industrial) buildIndustrialLayer(model, root, G, palette, (parent, part, joint) => {
+      const h = new THREE.Group(); h.add(part); parent.add(h); holders.push(h);
+      IND.enableShadows(h);
+      part.traverse((o) => { if (o.isMesh) { o.userData.joint = joint; meshes.push({ mesh: o, joint, industrial: true }); } });
+    });
+  };
+  return { root, G, get meshes() { return meshes; }, setQ, setSelected, tcpWorld, setSkin };
+}
+
+
+/** Industrial finish for the RRP simulator, built from the same model data as the original skin. */
+function buildIndustrialLayer(model, root, G, palette, attach) {
+  const mats = {}; // one material set per selectable joint, so the selection highlight stays local
+  const M = (j) => (mats[j] ??= IND.makeMaterials(palette));
+  // fixed base: floor plate + pedestal
+  const [sx, sy, sz] = model.base_plate.size;
+  const plate = IND.basePlate(sx, sy, sz, M(-1)); plate.position.set(0, 0, -sz / 2);
+  attach(root, plate, -1);
+  const col = model.column, pr = Math.max(col.radius * 1.8, 0.09);
+  attach(root, IND.housing([0, 0, 0], [0, 0, col.height], pr, M(-1), { flangeStart: true, hint: new THREE.Vector3(1, 0, 0) }), -1);
+  // links: painted housings; the last segment of the last link ends in a tool flange
+  const last = model.links.length - 1;
+  model.links.forEach((link, i) => {
+    link.segments.forEach((sg, k) => {
+      const isTool = i === last && k === link.segments.length - 1;
+      attach(G[link.frame], IND.housing(sg.a, sg.b, sg.r_outer, M(link.frame - 1), { flangeEnd: isTool }), link.frame - 1);
+    });
+  });
+  // drives: rotary drums for revolute joints, sleeve/rail for the prismatic one
+  model.actuators.forEach((ac) => {
+    const joint = Number(ac.drives.slice(1)) - 1, jt = model.joints[joint];
+    const m = M(joint);
+    if (ac.guide) {
+      attach(G[ac.frame], IND.rail(ac.center, ac.axis, ac.length, ac.radius, m), joint);
+    } else if (jt && jt.type === 'P') {
+      attach(G[ac.frame], IND.slideUnit(ac.center, ac.axis, -ac.length * 0.5, ac.length * 0.5, ac.radius, m), joint);
+    } else {
+      attach(G[ac.frame], IND.jointDrum(ac.center, ac.axis, ac.radius, ac.length * 1.35, m), joint);
+    }
+  });
 }
 
 export class ArmScene {
@@ -103,8 +152,10 @@ export class ArmScene {
     this.renderer.setClearColor(0xf4f6f8);
     container.appendChild(this.renderer.domElement);
     this.scene = new THREE.Scene();
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.0));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(3, -2, 6); this.scene.add(sun);
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.0); this.scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xffffff, 1.4); this.sun.position.set(3, -2, 6); this.scene.add(this.sun);
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.skin = 'original'; this.palette = IND.DEFAULT_PALETTE;
 
     this.persp = new THREE.PerspectiveCamera(45, 1, 0.05, 100);
     this.ortho = new THREE.OrthographicCamera(-3, 3, 3, -3, -50, 100);
@@ -120,6 +171,9 @@ export class ArmScene {
     grid.rotation.x = Math.PI / 2; grid.position.set(-0.5, -0.5, 0.001);
     this.scene.add(grid);
 
+    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.ShadowMaterial({ opacity: 0.22 }));
+    this.floor.position.set(-0.5, -0.5, 0); this.floor.receiveShadow = true; this.floor.visible = false;
+    this.scene.add(this.floor);
     this.arm = buildArm(model);
     this.scene.add(this.arm.root);
     this.ghost = buildArm(model, { ghost: true });
@@ -154,6 +208,29 @@ export class ArmScene {
   }
   setGhost(q) {
     if (!q) { this.ghost.root.visible = false; } else { this.ghost.setQ(q); this.ghost.root.visible = true; }
+    this.requestRender();
+  }
+  /** Visual skin only: 'original' | 'industrial'. Never touches transforms, limits or motion. */
+  setSkin(skin, palette = this.palette) {
+    this.skin = skin; this.palette = palette;
+    const ind = skin === 'industrial';
+    this.arm.setSkin(skin, palette);
+    if (ind && !this.envTexture) this.envTexture = IND.studioEnvironment(this.renderer);
+    this.scene.environment = ind ? this.envTexture : null;
+    this.scene.background = ind ? new THREE.Color(0xdfe6ec) : null;
+    this.renderer.setClearColor(0xf4f6f8);
+    this.renderer.toneMapping = ind ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    this.hemi.intensity = ind ? 0.5 : 1.0;
+    this.sun.intensity = ind ? 1.8 : 1.4;
+    this.sun.castShadow = ind;
+    if (ind) {
+      this.sun.position.set(2.5, -4.5, 6); this.sun.target.position.set(-0.5, -0.5, 1); this.scene.add(this.sun.target);
+      this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0004;
+      Object.assign(this.sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 25 });
+      this.sun.shadow.camera.updateProjectionMatrix();
+    }
+    this.floor.visible = ind;
+    this.setSelected(this.selected);
     this.requestRender();
   }
   tcp() { return this.arm.tcpWorld().toArray(); }
@@ -393,7 +470,7 @@ export class ArmScene {
       const r = el.getBoundingClientRect();
       const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, this.camera);
-      const hits = ray.intersectObjects(this.arm.meshes.map((m) => m.mesh), false);
+      const hits = ray.intersectObjects(this.arm.meshes.filter((m) => m.mesh.visible).map((m) => m.mesh), false);
       const idx = hits.length ? hits[0].object.userData.joint : -1;
       this.onPick?.(idx);
     });

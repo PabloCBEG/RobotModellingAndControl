@@ -118,6 +118,33 @@ if (shots) {
   await page.waitForTimeout(600);
   await page.screenshot({ path: `${shots}/engineering.png` });
 }
+// Industrial skin: a visual layer only — frames, q, tcp and picking behaviour must not change
+{
+  const snap = () => page.evaluate(() => { const sc = window.__sim.scene; return { G: sc.arm.G.map((g) => g.matrixWorld.toArray()), q: sc.q.slice(), tcp: sc.tcp() }; });
+  await page.evaluate(() => window.__sim.setQ([0.4, -0.7, 0.2]));
+  const a0 = await snap();
+  await page.click('#skin-switch button[data-skin=industrial]'); await page.waitForTimeout(500);
+  const a1 = await snap();
+  const mx = Math.max(...a0.G.flatMap((m, i) => m.map((v, j) => Math.abs(v - a1.G[i][j]))));
+  check('industrial skin: every frame matrix is unchanged', mx === 0, mx);
+  check('industrial skin: q and tcp unchanged', JSON.stringify(a0.q) === JSON.stringify(a1.q) && JSON.stringify(a0.tcp) === JSON.stringify(a1.tcp));
+  const vis = await page.evaluate(() => { const m = window.__sim.scene.arm.meshes; return { orig: m.filter((x) => !x.industrial && x.mesh.visible).length, ind: m.filter((x) => x.industrial && x.mesh.visible).length, indTotal: m.filter((x) => x.industrial).length }; });
+  check('industrial skin: original meshes hidden, industrial ones shown', vis.orig === 0 && vis.ind > 100 && vis.ind === vis.indTotal, JSON.stringify(vis));
+  await page.evaluate(() => window.__sim.setQ([-0.3, 0.5, -0.1])); await page.waitForTimeout(200);
+  const a2 = await snap();
+  await page.click('#skin-switch button[data-skin=original]'); await page.waitForTimeout(400);
+  const a3 = await snap();
+  const mx2 = Math.max(...a2.G.flatMap((m, i) => m.map((v, j) => Math.abs(v - a3.G[i][j]))));
+  check('industrial skin: moving then switching back keeps the pose', mx2 === 0);
+  check('original skin restored (no industrial leftovers)', await page.evaluate(() => { const m = window.__sim.scene.arm.meshes; return m.every((x) => !x.industrial && x.mesh.visible); }));
+  for (const pal of ['white', 'fanuc', 'kuka']) {
+    await page.click('#skin-switch button[data-skin=industrial]');
+    await page.selectOption('#skin-palette', pal); await page.waitForTimeout(250);
+  }
+  if (shots) await page.screenshot({ path: `${shots}/industrial.png` });
+  await page.click('#skin-switch button[data-skin=original]'); await page.waitForTimeout(200);
+  await page.evaluate(() => window.__sim.setQ([0, 0, 0]));
+}
 check('no console errors', errors.length === 0, errors.join(' | '));
 console.log(JSON.stringify(results));
 await browser.close();
